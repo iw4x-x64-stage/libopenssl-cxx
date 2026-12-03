@@ -96,15 +96,14 @@ namespace
 //
 // Encrypt the data that stdin has in hex with the algorithm and with the key
 // and IV given in hex, and print the result in hex, 32 bytes per line. For
-// an authenticated mode, print the tag on the next line.
-// Also check that the result decrypts back into the data, that the context
-// gives the same result again after a reset, and that the whole-data
-// functions give the same result.
+// an authenticated mode, print the tag on the next line. Also check that the
+// result decrypts back into the data, that the context gives the same
+// result again after a reset, and that so do the whole-data functions.
 //
 // --decrypt
 //
-//   Decrypt the data. For an authenticated mode the tag must
-//   be given with --tag.
+//   Decrypt the data. For an authenticated mode the tag must be given with
+//   --tag.
 //
 // --no-padding
 //
@@ -186,8 +185,8 @@ main (int argc, char* argv[])
     }
   }
 
-  // Switch stdin to binary mode since on Windows we would otherwise get CRLF
-  // line endings in the raw data.
+  // Switch stdin to binary mode since on Windows the text mode would drop
+  // the CR from each CRLF in the raw data.
   //
 #ifdef _WIN32
   _setmode (_fileno (stdin), _O_BINARY);

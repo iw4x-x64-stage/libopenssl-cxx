@@ -36,8 +36,9 @@ namespace openssl
 
     using ecdsa_sig = unique_ptr<ECDSA_SIG, ecdsa_sig_deleter>;
 
-    // Return the context set up for signing, if sign is true, or for
-    // verifying with the key, the digest, if any, and the padding.
+    // Return a context for signing with the key, if sign is true, and for
+    // verifying otherwise. The digest may be absent and the padding only
+    // applies to an RSA key.
     //
     md_ctx
     start (const pkey& k, const digest_algorithm* d, rsa_padding p, bool sign)
@@ -194,6 +195,9 @@ namespace openssl
     return verify_data (k, &d, data, sig, p);
   }
 
+  // signer
+  //
+
   signer::
   signer (const pkey& k, const digest_algorithm& d, rsa_padding p)
     : ctx_ (nullptr), finished_ (false)
@@ -264,6 +268,9 @@ namespace openssl
     EVP_MD_CTX_free (ctx_);
   }
 
+  // verifier
+  //
+
   verifier::
   verifier (const pkey& k, const digest_algorithm& d, rsa_padding p)
     : ctx_ (nullptr), finished_ (false)
@@ -322,6 +329,9 @@ namespace openssl
   {
     EVP_MD_CTX_free (ctx_);
   }
+
+  // ECDSA signature formats
+  //
 
   string
   ecdsa_raw_signature (string_view der, size_t n)

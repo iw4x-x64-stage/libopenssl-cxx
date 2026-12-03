@@ -72,7 +72,7 @@ $* SHA3-256 <:'abc' >>EOO
 EOO
 
 : xof
-: Test extendable-output functions, which output as much as asked for
+: Test extendable-output functions, whose output has the requested size
 :
 {{
   : shake128
@@ -89,7 +89,7 @@ EOO
   EOO
 
   : prefix
-  : Test that shorter output is the prefix of longer
+  : Test that shorter output is the prefix of longer output
   :
   $* --xof 4 SHAKE256 <:'' >'46b9dd2b'
 

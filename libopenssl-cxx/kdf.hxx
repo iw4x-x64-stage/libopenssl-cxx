@@ -17,10 +17,10 @@
 //
 // A key derivation function turns secret input into keys of the size and
 // number that a protocol needs. Which one to use depends on the input. A
-// key that is already random, such as a shared secret from key agreement,
-// only needs HKDF. A password, which is weak, needs a function that makes
-// each guess expensive, such as scrypt or PBKDF2, so that trying many of
-// them takes too long.
+// secret that is hard to guess but not uniformly random, such as a key
+// agreement's shared secret, only needs HKDF. A password, which can be
+// guessed, needs a function that makes each guess expensive, such as scrypt
+// or PBKDF2, so that trying many of them takes too long.
 //
 // Each function fetches its algorithm from the providers loaded into
 // OpenSSL's default library context, with the digest's property query if
@@ -66,13 +66,13 @@ namespace openssl
   // (see pbkdf2() for details).
   //
   // The cost (N in the RFC) must be a power of 2 greater than 1 and sets
-  // both the time and the memory that a derivation takes, which is about
-  // 128 times the cost and block_size (r) bytes. The parallelization (p)
-  // multiplies the time. The block size, the parallelization, and n must
-  // not be 0.
+  // both the time and the memory that a derivation takes, the latter being
+  // about 128 * N * r bytes with the block size (r). The parallelization
+  // (p) multiplies the time. The block size and the parallelization must
+  // not be 0, and neither must n.
   //
-  // Throw error if the derivation needs more memory than OpenSSL allows,
-  // which is about 1 GiB unless configured otherwise.
+  // Throw error if the derivation needs more memory than OpenSSL's limit,
+  // which is 1025 MiB.
   //
   LIBOPENSSL_CXX_SYMEXPORT std::string
   scrypt (std::string_view password,

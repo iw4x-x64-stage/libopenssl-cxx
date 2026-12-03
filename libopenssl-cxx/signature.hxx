@@ -32,10 +32,10 @@
 namespace openssl
 {
   // Padding of an RSA signature. The PKCS#1 v1.5 padding is deterministic
-  // and everywhere, while PSS (RFC 8017, 8.1) is randomized and has a proof
-  // of security, which makes it the one to prefer if the other side supports
-  // it. Our PSS uses MGF1 with the signature's digest and a salt of the
-  // digest's size, which is what TLS 1.3 requires as well.
+  // and supported everywhere, while PSS (RFC 8017, 8.1) is randomized and
+  // has a proof of security, which makes it the one to prefer if the other
+  // side supports it. Our PSS uses MGF1 with the signature's digest and a
+  // salt of the digest's size, which is what TLS 1.3 requires as well.
   //
   enum class rsa_padding: std::uint8_t
   {

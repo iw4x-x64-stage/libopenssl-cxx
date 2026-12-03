@@ -43,9 +43,9 @@ namespace openssl
   error_code
   last_error () noexcept
   {
-    // Take the latest error, which comes from the function that we called.
-    // The earlier ones, if any, come from the functions that it called, and
-    // they only add details to the same failure.
+    // Take the latest error, which normally comes from the function that we
+    // called. The earlier ones, if any, come from the functions that it
+    // called and only add details to the same failure.
     //
     const unsigned long e (ERR_peek_last_error ());
     ERR_clear_error ();
@@ -54,12 +54,15 @@ namespace openssl
       return error_code (ERR_PACK (ERR_LIB_NONE, 0, ERR_R_INTERNAL_ERROR),
                          category ());
 
-    // An operating system error has the flag in the int's sign bit and keeps
-    // errno in the reason.
+    // An operating system error has ERR_SYSTEM_FLAG, the top bit of a 32-bit
+    // code, and keeps errno in the bits below it.
     //
     if (ERR_SYSTEM_ERROR (e))
       return error_code (ERR_GET_REASON (e), generic_category ());
 
+    // Any other code fits into an int, since the library takes bits 23 to 30
+    // and the reason the bits below them.
+    //
     return error_code (static_cast<int> (e), category ());
   }
 }

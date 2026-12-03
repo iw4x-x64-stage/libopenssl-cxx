@@ -154,8 +154,8 @@ namespace openssl
     LIBOPENSSL_CXX_PRE ((is.exceptions () & istream::badbit) != 0 &&
                         (is.exceptions () & istream::failbit) == 0);
 
-    // Read until the stream ends, which reading the last part sets failbit
-    // for along with eofbit. A read error throws, since badbit is enabled.
+    // Read until the stream ends. Reading the last part sets eofbit and
+    // failbit, while a read error throws since badbit is enabled.
     //
     char b[16384];
 

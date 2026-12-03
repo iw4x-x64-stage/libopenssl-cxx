@@ -32,7 +32,7 @@ namespace openssl
   {
     // Since 3.2 the allocation functions record their failure themselves,
     // which makes it the earliest error, and some of the functions up the
-    // stack add their own after it. So look at both ends of the queue.
+    // stack add more errors after it. So look at both ends of the queue.
     //
     auto malloc_failure ([] (unsigned long e)
     {
@@ -77,8 +77,8 @@ namespace openssl
       s.size ());
   }
 
-  // Owning OpenSSL object handles, for the objects that a function frees
-  // when it returns, unless it passes their ownership to one of ours.
+  // Owning handles of the OpenSSL objects that a function frees on return
+  // unless it releases them into one of our objects.
   //
   struct md_ctx_deleter
   {

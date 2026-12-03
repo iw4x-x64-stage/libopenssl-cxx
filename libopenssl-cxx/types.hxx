@@ -16,7 +16,7 @@
 //
 // We tell three kinds of failures apart by who is to blame. A call that
 // breaks a function's contract, such as passing a key of the wrong size, is
-// a bug in the caller and fails the precondition (see contract.hxx). Data
+// a bug in the caller and a contract violation (see contract.hxx). Data
 // that comes from outside the program and turns out to be invalid, such as
 // a ciphertext that fails authentication, is reported with invalid_data.
 // And everything else that OpenSSL reports, such as an algorithm missing
@@ -34,7 +34,8 @@ namespace openssl
   // Standard exception with the message formatted from the arguments, for
   // example:
   //
-  // throw invalid_argument ("invalid key size {}", n);
+  // throw invalid_argument (
+  //   "data of {} bytes is not a whole number of {}-byte blocks", n, b);
   //
   // Note that an alias below doesn't match the std:: exception that the
   // standard library throws. So catch the std:: type unless only we can
@@ -61,9 +62,11 @@ namespace openssl
   using underflow_error  = formattable_exception<std::underflow_error>;
 
   // Invalid data from outside the program, with the fault description as
-  // the message. For example:
+  // the message. Every function that takes such data throws it, from the
+  // key loading functions to open(), so that a caller has one exception to
+  // handle for data that it can't trust. For example:
   //
-  // throw invalid_data ("invalid private key: {}", r);
+  // throw invalid_data ("invalid {} public key: {}", type, r);
   //
   // Note that the class has only inline members and so isn't exported (see
   // export.hxx for the reason).
@@ -76,7 +79,7 @@ namespace openssl
 
   // Return the OpenSSL error code category.
   //
-  // The value of such a code is OpenSSL's packed error code, which keeps the
+  // The value of such a code is OpenSSL's packed error code, which holds the
   // library that raised the error and the reason for it (see ERR_GET_LIB()
   // and ERR_GET_REASON() for details), and its message is OpenSSL's reason
   // string, for example, "unsupported".

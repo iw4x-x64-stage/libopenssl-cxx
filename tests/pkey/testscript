@@ -173,6 +173,7 @@ ecp = "$ecp"e7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d46915
 {{
   : ed25519
   : Test the RFC 8032 key pair, whose public key we derive from the private
+  : key
   :
   k = 9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60;
   $* raw-private ED25519 $k >>EOO
@@ -258,7 +259,8 @@ ecp = "$ecp"e7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d46915
   EOE
 
   : off-curve
-  : Test a point that is not on the curve, which is the last byte changed
+  : Test the P-256 point with its last byte changed, which takes it off
+  : the curve
   :
   $* raw-public EC "$regex.replace($ecp, '15$', '16')" P-256 2>>~/EOE/ != 0
   /error: invalid EC public key: .+/

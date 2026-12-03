@@ -50,8 +50,9 @@ namespace openssl
     name () const noexcept;
 
     // Return the property query used to fetch the algorithm, which is empty
-    // if there was none. We fetch the algorithms that this one is
-    // used with (for example, by HKDF) with the same query.
+    // if there was none. The functions that take the algorithm fetch what
+    // they need for it with the same query, for example, hkdf() the HKDF
+    // implementation.
     //
     const std::string&
     properties () const noexcept {return properties_;}

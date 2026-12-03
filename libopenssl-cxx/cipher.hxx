@@ -21,9 +21,9 @@ namespace openssl
   // providers loaded into OpenSSL's default library context.
   //
   // The name selects the cipher together with its key size and its mode of
-  // operation. As with digest_algorithm, keep the object around if the same
-  // algorithm is used repeatedly, share it between threads as needed, and
-  // copy it freely (see digest_algorithm for details).
+  // operation. As with digest_algorithm, the object is best kept around for
+  // repeated use and can be shared between threads and copied cheaply (see
+  // digest_algorithm for details).
   //
   // Note that the only operations on a moved-from object are destruction
   // and assignment.
@@ -65,7 +65,9 @@ namespace openssl
 
     // Return the block size in bytes. A block mode (ECB, CBC) pads the data
     // to a whole number of blocks. The size is 1 for a stream cipher and for
-    // the modes that turn a block cipher into one (CTR, GCM).
+    // the modes that turn a block cipher into one (CTR, GCM). Note that OCB
+    // reports its cipher's block size even though it takes data of any
+    // size.
     //
     std::size_t
     block_size () const noexcept;
@@ -98,8 +100,8 @@ namespace openssl
     decrypt
   };
 
-  // Padding of the data that a block mode encrypts, which only makes a
-  // difference to the block modes. The PKCS#7 padding (RFC 5652, 6.3) adds
+  // Padding of the data that a block mode encrypts, which the other modes
+  // ignore. The PKCS#7 padding (RFC 5652, 6.3) adds
   // between 1 and block size bytes, each the number of bytes added, so the
   // decryption knows how many to remove. Without padding the data must be a
   // whole number of blocks.
@@ -123,13 +125,14 @@ namespace openssl
   // associated data, which it authenticates without encrypting, and then
   // produces the tag when encrypting and verifies it when decrypting. We
   // support the modes that take the associated data before the data and the
-  // tag after it, such as GCM and ChaCha20-Poly1305. The ones that
-  // need the data size or the tag upfront, such as CCM and SIV, are not
-  // supported, and neither are the key wrap modes.
+  // tag after it, such as GCM and ChaCha20-Poly1305. The ones that need the
+  // data size or the tag upfront, such as CCM and SIV, are not supported,
+  // and neither are the key wrap modes.
   //
-  // Never use the same key and IV twice for different data. This breaks the
-  // confidentiality of a stream mode (CTR, GCM) completely and GCM can then
-  // also be forged. So an IV that is not random should come from a counter.
+  // Never use the same key and IV twice for different data. In a stream
+  // mode (CTR, GCM) the two ciphertexts then give away the XOR of the two
+  // plaintexts, and GCM also gives away what it takes to forge tags. So an IV
+  // that is not random should come from a counter.
   //
   // For example:
   //
@@ -190,15 +193,15 @@ namespace openssl
     update (std::string_view in, std::span<char> out);
 
     // Finish the operation, writing the rest of the output, and return the
-    // number of bytes written. The output must have at least block_size()
-    // bytes. When decrypting with an authenticated mode, the tag must be set
-    // before (see set_tag()).
+    // number of bytes written. The output must have room for the
+    // algorithm's block size. When decrypting with an authenticated mode,
+    // the tag must be set before (see set_tag()).
     //
     // Throw invalid_data if the decrypted data turns out to be invalid,
     // which is the case if the tag doesn't match, if the padding is not
     // valid, or if the ciphertext of a block mode is not a whole number of
-    // blocks. In the first case the output written so far must not be used
-    // and the caller should discard it.
+    // blocks. If the tag doesn't match, then nothing that update() wrote is
+    // authentic and the caller must discard all of it.
     //
     // Throw std::invalid_argument if the data encrypted with a block mode
     // without padding is not a whole number of blocks.
@@ -208,8 +211,8 @@ namespace openssl
 
     // Return the first n bytes of the tag of an authenticated encryption.
     // The operation must be finished and n must be in the range from 1 to
-    // 16, where shorter tags are weaker. Some modes, such as OCB and
-    // ChaCha20-Poly1305, only produce 16-byte tags.
+    // 16, where shorter tags are weaker. Some modes, such as OCB, only
+    // produce 16-byte tags.
     //
     std::string
     tag (std::size_t n = 16) const;

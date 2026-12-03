@@ -34,8 +34,8 @@ namespace openssl
     if (EVP_PKEY_derive_init (c.get ()) != 1)
       throw_error ("unable to initialize {} key agreement", t);
 
-    // Let OpenSSL validate the peer's key, which includes checking that an
-    // EC key is on the curve.
+    // Let OpenSSL check the peer's key, also against ours, which rejects a
+    // key on another curve.
     //
     // Note that the X25519 keys that make the secret zero only fail the
     // derivation itself, so we report its failure as invalid data as well.

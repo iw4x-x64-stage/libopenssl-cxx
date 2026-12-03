@@ -130,8 +130,8 @@ main (int argc, char* argv[])
   rsa_padding pad (rsa_padding::pkcs1);
   optional<size_t> chunk;
 
-  // Switch stdin to binary mode since on Windows we would otherwise get CRLF
-  // line endings in the data.
+  // Switch stdin to binary mode since on Windows the text mode would drop
+  // the CR from each CRLF in the data.
   //
 #ifdef _WIN32
   _setmode (_fileno (stdin), _O_BINARY);

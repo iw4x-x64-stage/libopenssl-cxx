@@ -35,7 +35,8 @@ namespace openssl
   //
   // Data that turns out not to be a valid key is reported with invalid_data.
   // We are strict here, the same as with other data, so a public key where
-  // a private key is expected is invalid, and so is anything after the key.
+  // a private key is expected is invalid, and so is anything but whitespace
+  // after the key.
   //
   // Note that the only operations on a moved-from key are destruction and
   // assignment.
@@ -58,7 +59,7 @@ namespace openssl
     generate_ec (const char* curve);
 
     // Generate an RSA key pair with a modulus of the specified number of
-    // bits, which must be at least 2048 for the key to offer the security
+    // bits, which should be at least 2048 for the key to offer the security
     // that is expected today (about 112 bits).
     //
     static pkey
@@ -100,8 +101,8 @@ namespace openssl
 
     // Make a key pair of the type from the raw bytes of its private key. Only
     // the types whose private key is a byte string support this, such as
-    // X25519 and Ed25519. Throw invalid_data if the bytes are
-    // not a valid private key.
+    // X25519 and Ed25519. Throw invalid_data if the bytes are not a valid
+    // private key.
     //
     static pkey
     from_raw_private (const char* type, std::string_view);

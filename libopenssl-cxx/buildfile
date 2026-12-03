@@ -4,8 +4,8 @@
 intf_libs = # Interface dependencies.
 impl_libs = # Implementation dependencies.
 
-# The public headers include OpenSSL's type declarations, which the native
-# handles of our objects are typed with.
+# The public headers include OpenSSL's type declarations, since the native
+# handles of our objects are pointers to OpenSSL's types.
 #
 import intf_libs += libcrypto%lib{crypto}
 
@@ -21,7 +21,7 @@ obja{*}: cxx.poptions += -DLIBOPENSSL_CXX_STATIC_BUILD
 objs{*}: cxx.poptions += -DLIBOPENSSL_CXX_SHARED_BUILD
 
 # Only use the OpenSSL interface that 3.0 has and hasn't deprecated, so that
-# we build against any OpenSSL from 3.0 on.
+# we build against any OpenSSL version since 3.0.
 #
 cxx.poptions += -DOPENSSL_API_COMPAT=30000 -DOPENSSL_NO_DEPRECATED
 

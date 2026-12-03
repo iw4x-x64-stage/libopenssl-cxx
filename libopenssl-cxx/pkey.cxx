@@ -138,8 +138,8 @@ namespace openssl
                                          passphrase->size ()) != 1)
       throw_error ("unable to set private key passphrase");
 
-    // The decoder moves the pointer and decrements the size past what it
-    // decoded.
+    // The decoder advances the pointer past what it decoded and reduces the
+    // size by as much.
     //
     const unsigned char* p (bytes (data));
     size_t n (data.size ());
@@ -213,10 +213,11 @@ namespace openssl
 
     pkey r (k, false);
 
-    // Importing the key only checks what is cheap to check, if anything at
-    // all, so check the rest, such as the point being on the curve. A type
-    // with nothing to check says so with -2, possibly recording an error
-    // that we clear.
+    // Importing the key checks its encoding and, for EC, that the point is
+    // on the curve. The public key check also rejects the point at infinity
+    // and a point of the wrong order, which can only be on a curve with a
+    // cofactor. A type that has no such check says so with -2, possibly
+    // recording an error that we clear.
     //
     pkey_ctx v (EVP_PKEY_CTX_new_from_pkey (nullptr, k, nullptr));
 
@@ -329,10 +330,9 @@ namespace openssl
   {
     LIBOPENSSL_CXX_PRE (pkey_ != nullptr);
 
-    // The types whose public key is a byte string (X25519, Ed25519) give it
-    // to us as is. The others (EC) only have the encoded public key, which
-    // the TLS key exchange needs. Some types have both, which are the same
-    // for them.
+    // The types whose public key is a byte string (X25519, Ed25519) return
+    // it as the raw public key. EC has no raw public key, only the encoded
+    // point (SEC 1, 2.3.3).
     //
     size_t n;
 

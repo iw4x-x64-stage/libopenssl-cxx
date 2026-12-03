@@ -22,9 +22,9 @@ namespace openssl
   //
   // Some MACs are built on another algorithm, which is given separately
   // when the calculation starts (see mac_context for details). As with
-  // digest_algorithm, keep the object around if the same algorithm is used
-  // repeatedly, share it between threads as needed, and copy it freely (see
-  // digest_algorithm for details).
+  // digest_algorithm, the object is best kept around for repeated use and
+  // can be shared between threads and copied cheaply (see digest_algorithm
+  // for details).
   //
   // Note that the only operations on a moved-from object are destruction
   // and assignment.
@@ -165,6 +165,9 @@ namespace openssl
     ~mac_context ();
 
   private:
+    // Create the context and start it with the key and the parameters,
+    // which name the algorithm that the MAC is built on, if any.
+    //
     void
     init (std::string_view key, const OSSL_PARAM*);
 

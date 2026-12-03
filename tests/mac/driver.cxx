@@ -77,7 +77,8 @@ namespace
 //
 // --no-reset
 //
-//   Don't reset the context, since the algorithm takes a one-time key.
+//   Don't reset the context, for an algorithm that takes a one-time key
+//   (Poly1305).
 //
 int
 main (int argc, char* argv[])
@@ -88,8 +89,8 @@ main (int argc, char* argv[])
   optional<size_t> chunk;
   bool reset (true);
 
-  // Switch stdin to binary mode since on Windows we would otherwise get CRLF
-  // line endings in the data.
+  // Switch stdin to binary mode since on Windows the text mode would drop
+  // the CR from each CRLF in the data.
   //
 #ifdef _WIN32
   _setmode (_fileno (stdin), _O_BINARY);

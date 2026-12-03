@@ -13,10 +13,11 @@ namespace openssl
   // Return true if the two byte strings are equal, taking the same time
   // whatever their contents.
   //
-  // This is how a secret value, such as a message authentication code,
-  // must be compared with the expected one. A comparison that stops at the
-  // first difference takes longer the more bytes match, which lets an
-  // attacker who can measure it forge the value one byte at a time.
+  // This is how a value that someone sent, such as a message authentication
+  // code, must be compared with the expected one, which they must not learn.
+  // A comparison that stops at the first difference takes longer the more
+  // bytes match, which lets an attacker who can measure it find the
+  // expected value one byte at a time.
   //
   // Note that the sizes are compared as usual, since they are normally not
   // secret.

@@ -40,10 +40,9 @@ namespace
 // Usage: argv[0] [--chunk <n>] [--stream] [--xof <n>] [--info] <algorithm>
 //
 // Calculate the digest of stdin with the algorithm and print it in hex, 32
-// bytes per line.
-// Also check that a context copy made halfway through the data calculates
-// the same digest and, unless the algorithm is an XOF, that so
-// does digest().
+// bytes per line. Also check that a context copy made halfway through the
+// data calculates the same digest and, unless the algorithm is an XOF, that
+// so does digest().
 //
 // --chunk <n>
 //
@@ -98,8 +97,8 @@ main (int argc, char* argv[])
 
   assert (name != nullptr && (!chunk || *chunk != 0));
 
-  // Switch stdin to binary mode since on Windows we would otherwise get CRLF
-  // line endings in the data.
+  // Switch stdin to binary mode since on Windows the text mode would drop
+  // the CR from each CRLF in the data.
   //
 #ifdef _WIN32
   _setmode (_fileno (stdin), _O_BINARY);

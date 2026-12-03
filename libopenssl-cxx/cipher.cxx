@@ -183,10 +183,10 @@ namespace openssl
 
     ctx_ = x.get ();
 
-    // The overall plan is to set up the context in two steps. The first one
-    // sets the cipher and the key size, if it differs from the default, and
-    // the second one sets the key. The IV is set last by set_iv(), which
-    // also takes care of its size.
+    // Set up the context in two steps, since a key size other than the
+    // default has to be set before the key. The first step sets the cipher
+    // and the key size, and the second one the key. The IV comes last, from
+    // set_iv(), which also takes care of its size.
     //
     const int enc (d == cipher_direction::encrypt ? 1 : 0);
 

@@ -120,7 +120,7 @@ EOO
   EOO
 
   : iv-size
-  : Test an IV of other than the default size
+  : Test an IV whose size is not the default
   :
   {{
     i = 9313225df88406e555909c5aff5269aa6a7a9538534f7da1e4c303d2a318a728
