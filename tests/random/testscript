@@ -1,0 +1,11 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The driver checks that the bytes of two calls differ, which is as far as
+# we can test randomness here.
+
+$* 32                    >~'/[0-9a-f]{64}/' : public
+$* --private 32          >~'/[0-9a-f]{64}/' : private
+$* --buffer 32           >~'/[0-9a-f]{64}/' : buffer
+$* --private --buffer 32 >~'/[0-9a-f]{64}/' : private-buffer
+$* 0                     >''                : empty
