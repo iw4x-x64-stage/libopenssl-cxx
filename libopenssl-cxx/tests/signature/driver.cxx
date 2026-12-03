@@ -194,16 +194,18 @@ main (int argc, char* argv[])
       const string d (istreambuf_iterator<char> (cin), {});
       const size_t n (chunk ? *chunk : max<size_t> (d.size (), 1));
 
-      auto check ([&k, &md, pad, n] (string_view d, string_view s)
+      auto check ([&k, &md, pad, n] (string_view data, string_view s)
       {
-        const bool r (md ? verify (k, *md, d, s, pad) : verify (k, d, s));
+        const bool r (md
+                      ? verify (k, *md, data, s, pad)
+                      : verify (k, data, s));
 
         if (md)
         {
           verifier v (k, *md, pad);
 
-          for (size_t p (0); p < d.size (); p += n)
-            v.append (d.substr (p, n));
+          for (size_t p (0); p < data.size (); p += n)
+            v.append (data.substr (p, n));
 
           assert (v.finish (s) == r);
         }
