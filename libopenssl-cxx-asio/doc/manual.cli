@@ -17,11 +17,9 @@ the TLS sessions of \c{libopenssl-cxx} over Boost.Asio streams. For the
 details of the library interface refer to the comments in its public
 header.
 
-We recommend reading the
-\l{https://iw4x.io/projects/libopenssl-cxx/doc/ libopenssl-cxx manual}
-first, its TLS chapter in particular, since this library builds on it and
-this document doesn't repeat what it says about contexts, sessions, and
-their failures.
+We recommend reading the \c{libopenssl-cxx} manual first, its TLS chapter
+in particular, since this library builds on it and this document doesn't
+repeat what it says about contexts, sessions, and their failures.
 
 
 \h1#intro|Introduction|
