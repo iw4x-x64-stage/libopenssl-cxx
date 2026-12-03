@@ -80,10 +80,10 @@ namespace
         failed ("server handshake", e))
       co_return;
 
-    string d (n, '\0');
-
     if (n != 0)
     {
+      string d (n, '\0');
+
       if (auto [e, m] = co_await asio::async_read (s,
                                                    asio::buffer (d),
                                                    use_tuple);
