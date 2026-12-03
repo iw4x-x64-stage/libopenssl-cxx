@@ -1,0 +1,66 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The test vectors come from RFC 5869 (HKDF), RFC 6070 (PBKDF2), and RFC
+# 7914 (scrypt).
+
+: hkdf
+: Test HKDF
+:
+{{
+  k = 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+
+  : basic
+  :
+  $* hkdf SHA2-256 $k 000102030405060708090a0b0c f0f1f2f3f4f5f6f7f8f9 42 >>EOO
+  3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf
+  34007208d5b887185865
+  EOO
+
+  : empty
+  : Test an empty salt and info
+  :
+  $* hkdf SHA2-256 $k '' '' 42 >>EOO
+  8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d
+  9d201395faa4b61a96c8
+  EOO
+}}
+
+: pbkdf2
+: Test PBKDF2 with HMAC-SHA1
+:
+{{
+  one  = 0c60c80f961f0e71f3a9b524af6012062fe037a6
+  two  = ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957
+  many = 4b007901b765489abead49d926f721d065a429c1
+
+  $* pbkdf2 SHA1 password salt 1    20 >"$one"  : one
+  $* pbkdf2 SHA1 password salt 2    20 >"$two"  : two
+  $* pbkdf2 SHA1 password salt 4096 20 >"$many" : many
+}}
+
+: scrypt
+: Test scrypt
+:
+{{
+  : empty
+  :
+  $* scrypt '' '' 16 1 1 64 >>EOO
+  77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442
+  fcd0069ded0948f8326a753a0fc81f17e8d3e0fb2e0d3628cf35e20c38d18906
+  EOO
+
+  : password
+  :
+  $* scrypt password NaCl 1024 8 16 64 >>EOO
+  fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b373162
+  2eaf30d92e22a3886ff109279d9830dac727afb94a83ee6d8360cbdfa2cc0640
+  EOO
+
+  : memory
+  : Test parameters that need more memory than OpenSSL allows
+  :
+  $* scrypt password NaCl 1048576 16 1 64 2>>~/EOE/ != 0
+  /error: unable to derive key with SCRYPT: .+/
+  EOE
+}}

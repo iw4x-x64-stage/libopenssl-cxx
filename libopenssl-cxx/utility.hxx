@@ -12,6 +12,8 @@
 
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
 
 #include <libopenssl-cxx/types.hxx>
 
@@ -51,6 +53,20 @@ namespace openssl
       s.data () != nullptr ? s.data () : "");
   }
 
+  // Return the OSSL_PARAM of an octet string with the data.
+  //
+  // Note that the parameter takes a non-const buffer, even though OpenSSL
+  // only reads it when setting.
+  //
+  inline OSSL_PARAM
+  octet_param (const char* n, std::string_view s) noexcept
+  {
+    return OSSL_PARAM_construct_octet_string (
+      n,
+      const_cast<unsigned char*> (bytes (s)),
+      s.size ());
+  }
+
   // Owning OpenSSL object handles, for the objects that a function frees
   // when it returns, unless it passes their ownership to one of ours.
   //
@@ -77,4 +93,20 @@ namespace openssl
   };
 
   using mac_ctx = std::unique_ptr<EVP_MAC_CTX, mac_ctx_deleter>;
+
+  struct kdf_deleter
+  {
+    void
+    operator() (EVP_KDF* k) const noexcept {EVP_KDF_free (k);}
+  };
+
+  using kdf = std::unique_ptr<EVP_KDF, kdf_deleter>;
+
+  struct kdf_ctx_deleter
+  {
+    void
+    operator() (EVP_KDF_CTX* c) const noexcept {EVP_KDF_CTX_free (c);}
+  };
+
+  using kdf_ctx = std::unique_ptr<EVP_KDF_CTX, kdf_ctx_deleter>;
 }
