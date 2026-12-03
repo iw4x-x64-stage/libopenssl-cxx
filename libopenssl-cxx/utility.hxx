@@ -120,14 +120,6 @@ namespace openssl
 
   using kdf_ctx = std::unique_ptr<EVP_KDF_CTX, kdf_ctx_deleter>;
 
-  struct evp_pkey_deleter
-  {
-    void
-    operator() (EVP_PKEY* k) const noexcept {EVP_PKEY_free (k);}
-  };
-
-  using evp_pkey = std::unique_ptr<EVP_PKEY, evp_pkey_deleter>;
-
   struct pkey_ctx_deleter
   {
     void
