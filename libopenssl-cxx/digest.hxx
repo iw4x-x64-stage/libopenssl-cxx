@@ -49,8 +49,8 @@ namespace openssl
     const char*
     name () const noexcept;
 
-    // Return the property query that the algorithm was fetched with, which
-    // is empty if there was none. We fetch the algorithms that this one is
+    // Return the property query used to fetch the algorithm, which is empty
+    // if there was none. We fetch the algorithms that this one is
     // used with (for example, by HKDF) with the same query.
     //
     const std::string&
