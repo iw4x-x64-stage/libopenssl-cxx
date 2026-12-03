@@ -15,22 +15,23 @@ of data with the same one. So the digest stands in for the data wherever
 the data itself is too large to keep or to compare: a signature covers
 the digest of a document, a package index lists the digest of each file
 that it describes, and a version control system names each object that
-it stores by its digest. The SHA-2 functions process the data in blocks of 64 or 128
-bytes, padding the last block with a single one bit, zero bits, and the
-size of the data, and they carry a state of eight words from block to
-block. The SHA-3 functions instead absorb the data into a sponge of 1600
-bits and squeeze the digest out of it, which is how the SHAKE functions
-can produce as much output as the caller asks for. Either way the digest
-only depends on the data, so the same data always has the same digest,
-whatever the parts it is split into on its way to the function, and the
-smallest change to the data changes about half of the bits of the digest.
+it stores by its digest. The SHA-2 functions process the data in blocks
+of 64 or 128 bytes, padding the last block with a single one bit, zero
+bits, and the size of the data, and they carry a state of eight words
+from block to block. The SHA-3 functions instead absorb the data into a
+sponge of 1600 bits and squeeze the digest out of it, which is how the
+SHAKE functions can produce as much output as the caller asks for.
+Either way the digest only depends on the data, so the same data always
+has the same digest, whatever the parts it is split into on its way to
+the function, and the smallest change to the data changes about half of
+the bits of the digest.
 EOI
 +cat 1kb 1kb 1kb 1kb 1kb 1kb 1kb 1kb >=8kb
 +cat 8kb 8kb 8kb 8kb 8kb 8kb 8kb 8kb >=64kb
 
 w = $~
 
-sha256 = d0e27ced91f52fdddfdce283de54ed59ae833a4fde6f8ed1a7b0a3afc1a12f7d
+sha256 = 06562b04123f0a3ece49f6218b68f65483dd08def915bf8e843d1628c7240091
 
 : sha2
 : Test the SHA-2 examples
@@ -95,8 +96,8 @@ EOO
   : large
   :
   $* --xof 40 --chunk 4096 SHAKE256 <<<$w/64kb >>EOO
-  8f38d0b0cf1ed756477b02ad85bd308121dfa5d4df4169cf5805bc10111155a6
-  6a5ee2e03ff3321d
+  7beb63b62cea0ce3094051a9de56dd99b389ca27117d8b077951aa9e0c1d063a
+  7ad61a11a9ae8f97
   EOO
 }}
 
@@ -114,7 +115,7 @@ EOO
   : sha3
   :
   $* --chunk 100 SHA3-256 <<<$w/64kb >>EOO
-  646a3897cd64c716a452dccca5bd8fb354e9ad9b02d5020850aa5689d144bddc
+  bb719a30ea4df5c0deee1e8f809e3ddb9257bf4ddc15170eb07bbcbd190405cc
   EOO
 }}
 
