@@ -136,6 +136,21 @@ namespace
         failed ("client handshake", e))
       co_return;
 
+    // Make sure that a read and a write of empty buffers complete with zero
+    // bytes, without waiting for the server.
+    //
+    {
+      auto [e, m] = co_await s.async_read_some (asio::mutable_buffer (),
+                                                use_tuple);
+      assert (!e && m == 0);
+    }
+
+    {
+      auto [e, m] = co_await s.async_write_some (asio::const_buffer (),
+                                                 use_tuple);
+      assert (!e && m == 0);
+    }
+
     if (!d.empty ())
     {
       if (auto [e, m] = co_await asio::async_write (s,
