@@ -16,7 +16,7 @@ This document describes \c{libopenssl-cxx}, a C++ library for cryptography
 with OpenSSL. For the details of the library interface refer to the comments
 in its public headers. For the algorithms themselves see the
 \l{https://docs.openssl.org/3.0/man7/ OpenSSL documentation} and the
-specifications that it refers to.
+specifications cited there.
 
 
 \h1#intro|Introduction|
@@ -32,16 +32,16 @@ OpenSSL is not covered.
 The library works at the level of the \c{EVP} interface and doesn't try to
 hide it: an algorithm is selected by its OpenSSL name, such as
 \c{\"SHA2-256\"} or \c{\"AES-256-GCM\"}, and each class gives access to the
-OpenSSL object that it wraps. What it adds is ownership of these objects,
-values in place of output buffers, and errors as exceptions. It also tells
-three kinds of failures apart, which the C interface reports all the same
-way (see \l{#errors Errors} for details).
+OpenSSL object that it wraps. What it adds is ownership of these objects
+and C++ values and exceptions in place of output buffers and return codes.
+It also tells three kinds of failures apart, which the C interface reports
+the same way (see \l{#errors Errors} for details).
 
 We begin with a tutorial introduction that builds a small program for
 sealing files, which encrypts a file with a passphrase and signs it with a
-key. Along the way we check our results with the \c{openssl} command, which
-is what most people would reach for otherwise. The remaining chapters then
-cover the details that the tutorial passes over.
+key. Along the way we check our results with the \c{openssl} command, the
+command line tool that comes with OpenSSL. The remaining chapters then cover
+the details that the tutorial passes over.
 
 
 \h#intro-setup|Project Setup|
@@ -111,16 +111,24 @@ fetching pkg:cppget.org/stable (prerequisite of
     git:github.com/iw4x-x64-stage/libopenssl-cxx#main)
 ...
 synchronizing:
+  new libz/1.3.100 (required by libcrypto)
+  new libzstd/1.5.5+1 (required by libcrypto)
   new libcrypto/3.3.1 (required by libopenssl-cxx)
   new libopenssl-cxx/0.1.0-a.0... (required by seal)
   new seal/0.1.0-a.0.19700101000000
 \
 
-As you can see, \c{libopenssl-cxx} depends on \c{libcrypto}, which the
-\c{build2} package repository provides and builds from source. To use the
-OpenSSL that comes with the system instead, we could add
-\c{?sys:libcrypto} to the \c{bdep init} command line. Any version from
-3.0 on will do. We are now ready to write some code.
+As you can see, \c{libopenssl-cxx} depends on \c{libcrypto}, which comes
+from the \c{cppget.org} package repository and is built from source along
+with \c{libz} and \c{libzstd}, the compression libraries that OpenSSL
+uses. To use the OpenSSL that comes with the system instead, which must be
+version 3.0 or later, we would configure \c{libcrypto} as a system package:
+
+\
+$ bdep init -C @gcc cc config.cxx=g++ -- '?sys:libcrypto'
+\
+
+We are now ready to write some code.
 
 
 \h#intro-encrypt|Encrypting a File|
@@ -227,7 +235,9 @@ main (int argc, char* argv[])
 The salt and the IV come from \c{openssl::random_bytes()}, which returns
 bytes from the OpenSSL random generator, and the key comes from
 \c{openssl::scrypt()}. Its cost of 2^17 with the block size of 8 makes it
-use 128MB of memory, which is what OWASP recommends at the time of writing.
+use 128MiB of memory, which is what the
+\l{https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+OWASP Password Storage Cheat Sheet} recommends at the time of writing.
 The \c{openssl::seal()} function then encrypts the data and appends the
 authentication tag, 16 bytes by default. Its fourth argument is the
 associated data, which is authenticated but not encrypted. We pass our
@@ -243,14 +253,17 @@ we include \c{<libopenssl-cxx/kdf.hxx>} for \c{scrypt()},
 \c{<libopenssl-cxx/random.hxx>} for \c{random_bytes()}, and
 \c{<libopenssl-cxx/cipher.hxx>} for the rest.
 
-Let's build our program and encrypt a note:
+Let's build our program and encrypt a note. Note that the first build also
+compiles OpenSSL, which takes a while:
 
 \
 $ b
+...
 c++ seal/cxx{seal} -> ../seal-gcc/seal/seal/obje{seal}
 c++ ~/.build2/cache/src/libopenssl-cxx-.../libopenssl-cxx/cxx{cipher}
     -> ...
 ...
+ld ../seal-gcc/libcrypto-3.3.1/libcrypto/libs{crypto}
 ld ../seal-gcc/libopenssl-cxx-.../libopenssl-cxx/libs{openssl-cxx}
 ld ../seal-gcc/seal/seal/exe{seal}
 ln ../seal-gcc/seal/seal/exe{seal} -> seal/
@@ -306,15 +319,15 @@ The \c{openssl::invalid_data} exception is what the library throws for data
 that comes from outside the program and turns out to be invalid. It is
 derived from \c{std::invalid_argument}, and we throw it ourselves for a file
 that is too short to hold the header. The library throws other exceptions
-for other failures, which our program leaves to the default handler (see
-\l{#errors Errors} for details).
+for other failures, which our program doesn't catch, so that any of them
+terminates it (see \l{#errors Errors} for details).
 
 
 \h#intro-sign|Signing a File|
 
 Encryption keeps the note secret, but anyone who knows the passphrase can
-seal a note of their own. To prove who wrote a note, we sign it with a
-private key, which only the author has, and check the signature with the
+seal notes as well. To prove who wrote a note, we sign it with a private
+key, which only the author has, and check the signature with the
 corresponding public key, which anyone can have. Let's add three commands to
 our program: \c{generate} writes a new private key, \c{sign} writes the
 signature of the standard input with the private key, and \c{verify} checks
@@ -417,15 +430,15 @@ main (int argc, char* argv[])
 }
 \
 
-We use Ed25519 keys, which are small, fast, and have no parameters to get
-wrong. The \c{openssl::pkey} class, declared in
-\c{<libopenssl-cxx/pkey.hxx>}, holds a key, which is either a key pair (with
-the private key) or only the public key. Its static \c{generate()} function
-makes a new key pair and \c{save_private()} returns it in PEM, the text
-format that the \c{openssl} command and most other tools read. The
-\c{load_private()} and \c{load_public()} functions read a key back, in PEM
-or in the binary DER. The \c{openssl::sign()} and \c{openssl::verify()}
-functions are declared in \c{<libopenssl-cxx/signature.hxx>}.
+We use Ed25519 keys, which are small and have no parameters to get wrong.
+The \c{openssl::pkey} class, declared in \c{<libopenssl-cxx/pkey.hxx>},
+holds a key, which is either a key pair (with the private key) or only the
+public key. Its static \c{generate()} function makes a new key pair and
+\c{save_private()} returns it in PEM, the text format that the \c{openssl}
+command reads and writes by default. The \c{load_private()} and
+\c{load_public()} functions read a key back, in PEM or in the binary DER.
+The \c{openssl::sign()} and \c{openssl::verify()} functions are declared in
+\c{<libopenssl-cxx/signature.hxx>}.
 
 Let's generate a key and get its public key with the \c{openssl} command,
 which is also a good way to check that the key is what other tools expect:
@@ -463,11 +476,12 @@ $ sed 's/noon/one/' note.txt | seal/seal verify pub.pem note.sig
 error: signature mismatch
 \
 
-An Ed25519 signature is always 64 bytes. Notice that a signature that
-doesn't match is not an error as far as the library is concerned: telling a
-valid signature from an invalid one is what \c{verify()} exists for, so it
-returns \c{false}. The \c{openssl} command agrees with us, which shows that
-our signatures work with other implementations:
+An Ed25519 signature is always 64 bytes. Notice that the library doesn't
+treat a signature that doesn't match as an error, since telling a valid
+signature from an invalid one is what \c{verify()} exists for. So it returns
+\c{false} and our program reports the mismatch. The \c{openssl} command
+verifies our signature as well, which shows that we write it in the form
+that RFC 8032 specifies:
 
 \
 $ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin \
@@ -505,13 +519,14 @@ providers by name, which the library does in the constructor of
 \c{openssl::digest_algorithm}, \c{cipher_algorithm}, and \c{mac_algorithm},
 and the functions of \c{openssl::pkey} do with the key type's name.
 
-The names are those of OpenSSL, which lists them in the
+The names are those of OpenSSL, which lists them in the man pages that the
 \l{https://docs.openssl.org/3.0/man7/OSSL_PROVIDER-default/
-\c{OSSL_PROVIDER-default(7)}} man page. Most algorithms have several names,
-any of which may be used, such as \c{\"SHA256\"} for \c{\"SHA2-256\"}, and
-the case doesn't matter. The \c{name()} functions return the one that the
-provider spells it. A name that no loaded provider implements makes the
-constructor throw \c{openssl::error}:
+\c{OSSL_PROVIDER-default(7)}} man page refers to, such as
+\c{EVP_MD-SHA2(7)}. Many algorithms have several names, any of which may be
+used, such as \c{\"SHA256\"} for \c{\"SHA2-256\"}, and the case doesn't
+matter. The \c{name()} functions return the name as the provider spells it.
+A name that no loaded provider implements makes the constructor throw
+\c{openssl::error}:
 
 \
 openssl::digest_algorithm d (\"SHA2-257\");
@@ -520,21 +535,23 @@ openssl::digest_algorithm d (\"SHA2-257\");
 
 The second argument of the constructors is the property query, which
 selects among the implementations of the same algorithm, for example,
-\c{\"fips=yes\"} to only accept a FIPS-validated one. The query is passed on
-to every fetch that the algorithm leads to, such as HKDF fetching the digest
-by name.
+\c{\"fips=yes\"} to only accept a FIPS-validated one. The functions that
+take an algorithm use its query for what they fetch for it, for example,
+\c{hkdf()} for the HKDF implementation and the digest that it fetches by
+name.
 
-Fetching an algorithm takes a lock and a lookup, so it is best done once and
-the result kept, as we did with \c{aes} in the tutorial. The algorithm
-objects never change once constructed, so one can be used from several
-threads at once, and copying one only adds a reference to the OpenSSL
-object. The contexts, on the other hand, such as
+Fetching an algorithm searches the loaded providers, so the
+\l{https://docs.openssl.org/3.0/man7/crypto/ \c{crypto(7)}} man page
+recommends doing it once and keeping the result, as we did with \c{aes} in
+the tutorial. The algorithm objects never change once constructed, so one
+can be used from several threads at once, and copying one only adds a
+reference to the OpenSSL object. The contexts, on the other hand, such as
 \c{openssl::digest_context}, hold the state of an operation and may only be
 used from one thread at a time.
 
 Each class gives access to the OpenSSL object that it wraps with its
 \c{native_handle()} function, for example, to set a parameter that the
-library has no interface for. The object remains owned by the class.
+library doesn't expose. The object remains owned by the class.
 
 
 \h1#errors|Errors|
@@ -563,9 +580,9 @@ The exception is running out of memory, which is reported with
 
 The code of \c{openssl::error} is the one that OpenSSL recorded for the
 failure, in the \c{openssl::category()} error category, and its message is
-the reason as OpenSSL describes it. If OpenSSL recorded a system error, such
-as failing to open a file, the code is the \c{errno} value in the generic
-category, so that it compares equal to the \c{std::errc} constants.
+the reason as OpenSSL describes it. If OpenSSL recorded an operating system
+error, then the code is the \c{errno} value in the generic category, so that
+it compares equal to the \c{std::errc} constants.
 
 OpenSSL records its errors in a per-thread queue, which keeps growing until
 someone clears it. Whatever way the library reports a failure, it clears
@@ -589,13 +606,14 @@ choices that depend on the program. In particular:
 \ul|
 
 \li|An IV must never repeat for the same key in the GCM and ChaCha20-Poly1305
-modes, which otherwise reveal what it takes to forge their tags. With a random
-96-bit IV, as in the tutorial, a key should seal no more than 2^32 messages.|
+modes, which otherwise reveal what it takes to forge their tags. With a
+random 96-bit IV, as in the tutorial, a GCM key may seal no more than 2^32
+messages (NIST SP 800-38D, 8.3).|
 
-\li|Compare secrets, such as MACs, with \c{openssl::constant_time_equal()},
-which takes the same time wherever the values differ. The \c{==} operator
-stops at the first difference, which lets someone who can measure the time
-find a valid value byte by byte.|
+\li|Compare a received MAC with the expected one with
+\c{openssl::constant_time_equal()}, which takes the same time wherever the
+values differ. The \c{==} operator stops at the first difference, which lets
+someone who can measure the time find the expected value byte by byte.|
 
 \li|The secret of a key agreement, which \c{openssl::shared_secret()}
 returns, is not a key: pass it through \c{openssl::hkdf()} first.|
@@ -609,8 +627,9 @@ destroyed. Wipe them with \c{openssl::cleanse()}, which the compiler
 can't optimize away, where this matters.|
 
 \li|An RSA key needs at least 2048 bits, which gives about 112 bits of
-security. The \c{security_bits()} function of \c{openssl::pkey} returns
-the strength of a key that comes from outside the program.|
+security. To check a key that comes from outside the program, compare the
+strength that \c{openssl::pkey::security_bits()} returns with what the
+program needs.|
 
 |
 
@@ -636,7 +655,7 @@ and signing with a key that has no private key are contract violations.
 
 By default, a contract violation prints a report like this to \c{stderr}
 and aborts the process. To handle it differently, for example, to throw an
-exception in a test, we can install our own handler with
+exception in a test, we can install a handler with
 \c{openssl::set_contract_handler()}, declared in
 \c{<libopenssl-cxx/contract.hxx>}. The handler receives an
 \c{openssl::contract_violation} that describes the failed check. If the
