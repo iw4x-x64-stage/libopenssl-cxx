@@ -52,6 +52,16 @@ namespace openssl
   LIBOPENSSL_CXX_SYMEXPORT const std::error_category&
   verify_category () noexcept;
 
+  // Return the error of a connection whose transport ended before the peer
+  // closed the connection with TLS, in category(). Since this may mean that
+  // someone cut the data short, it is a failure. But a program whose
+  // protocol says where the peer's data ends, as HTTP's Content-Length does,
+  // may treat it as the end of the connection once it has all of the data,
+  // since many peers end the transport without closing the connection.
+  //
+  LIBOPENSSL_CXX_SYMEXPORT std::error_code
+  tls_truncated () noexcept;
+
   // Configuration of the TLS sessions on one side of the connection.
   //
   // A client context verifies the server's certificate by default, against
@@ -189,7 +199,7 @@ namespace openssl
   // A connection fails if the peer's data is not valid TLS, if the peer
   // sends a fatal alert, if the peer's certificate fails verification, and
   // if the transport ends before the peer closes the connection with TLS
-  // (which an attacker may do to truncate the data). The error of a failed
+  // (see tls_truncated() for details). The error of a failed
   // connection is in verify_category() if the peer's certificate failed
   // verification and in category() otherwise. Once the connection fails,
   // the only operations on the session are pull_output(), which may still

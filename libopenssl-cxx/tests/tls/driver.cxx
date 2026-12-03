@@ -314,7 +314,7 @@ main (int argc, char* argv[])
     char b[1];
     const tls_result r (c.session.read (span<char> (b)));
 
-    assert (r.status == tls_status::failed);
+    assert (r.status == tls_status::failed && r.error == tls_truncated ());
     check (c, "read", r);
     return 1;
   }

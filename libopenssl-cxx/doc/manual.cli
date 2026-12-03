@@ -674,8 +674,11 @@ Reading and writing work the same way. A read returns \c{closed} once the
 peer closes the connection with TLS, and \c{shutdown()} does that for our
 side: its first call leaves the notification for the peer and it completes
 once the peer's arrives. If the transport ends before the peer closes the
-connection, the read fails instead, since someone between us and the peer
-may have cut the data short.
+connection, the read fails instead, with \c{openssl::tls_truncated()}, since
+someone between us and the peer may have cut the data short. Many peers end
+the transport without closing the connection, though, so a program whose
+protocol says where the data ends, as HTTP's \c{Content-Length} does, may
+treat this failure as the end of the connection once it has all of the data.
 
 A connection fails if the peer's data is not valid TLS, if the peer sends an
 alert, if the transport ends early, and if the peer's certificate fails

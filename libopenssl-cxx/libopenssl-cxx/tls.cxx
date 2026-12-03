@@ -210,6 +210,15 @@ namespace openssl
     return r;
   }
 
+  error_code
+  tls_truncated () noexcept
+  {
+    return error_code (
+      static_cast<int> (
+        ERR_PACK (ERR_LIB_SSL, 0, SSL_R_UNEXPECTED_EOF_WHILE_READING)),
+      category ());
+  }
+
   // tls_context
   //
   tls_context::
