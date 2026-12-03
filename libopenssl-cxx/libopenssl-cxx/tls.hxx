@@ -52,12 +52,13 @@ namespace openssl
   LIBOPENSSL_CXX_SYMEXPORT const std::error_category&
   verify_category () noexcept;
 
-  // Return the error of a connection whose transport ended before the peer
-  // closed the connection with TLS, in category(). Since this may mean that
-  // someone cut the data short, it is a failure. But a program whose
-  // protocol says where the peer's data ends, as HTTP's Content-Length does,
-  // may treat it as the end of the connection once it has all of the data,
-  // since many peers end the transport without closing the connection.
+  // Return the error, in category(), that a session operation fails with if
+  // the transport ends before the peer closes the connection with TLS. Since
+  // this may mean that someone cut the data short, it is a failure. Many
+  // peers end the transport without closing the connection, however, so a
+  // program whose protocol says where the peer's data ends, as HTTP's
+  // Content-Length does, may treat it as the end of the connection once it
+  // has all of the data.
   //
   LIBOPENSSL_CXX_SYMEXPORT std::error_code
   tls_truncated () noexcept;
@@ -108,9 +109,9 @@ namespace openssl
     add_trusted_certificates (std::string_view);
 
     // Trust the certificates that OpenSSL finds in its default locations,
-    // which normally are the system's certificate store, and in the file
-    // and the directory that the SSL_CERT_FILE and SSL_CERT_DIR environment
-    // variables name, if set.
+    // which normally are the system's certificate store. If set, the
+    // SSL_CERT_FILE and SSL_CERT_DIR environment variables name the file
+    // and the directory that OpenSSL uses in their place.
     //
     // Note that OpenSSL built without default locations, as the libcrypto
     // package from cppget.org is, only finds the certificates that the
@@ -205,11 +206,11 @@ namespace openssl
   // A connection fails if the peer's data is not valid TLS, if the peer
   // sends a fatal alert, if the peer's certificate fails verification, and
   // if the transport ends before the peer closes the connection with TLS
-  // (see tls_truncated() for details). The error of a failed
-  // connection is in verify_category() if the peer's certificate failed
-  // verification and in category() otherwise. Once the connection fails,
-  // the only operations on the session are pull_output(), which may still
-  // have the alert that tells the peer about the failure, and destruction.
+  // (see tls_truncated() for details). The error of a failed connection is
+  // in verify_category() if the peer's certificate failed verification and
+  // in category() otherwise. Once the connection fails, the only operations
+  // on the session are pull_output(), which may still have the alert that
+  // tells the peer about the failure, and destruction.
   //
   // Note that the only operations on a moved-from session are destruction
   // and assignment.
