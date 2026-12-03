@@ -1,8 +1,6 @@
 # Copyright (c) the IW4x authors (see the AUTHORS file).
 # SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
 
-import libs  = libopenssl-cxx-asio%lib{openssl-cxx-asio}
-import libs += libopenssl-cxx%lib{openssl-cxx}
-import libs += libboost-asio%lib{boost_asio}
+import libs = libopenssl-cxx-asio%lib{openssl-cxx-asio}
 
 exe{driver}: {hxx ixx txx cxx}{**} $libs testscript
