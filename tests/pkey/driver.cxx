@@ -5,7 +5,7 @@
 #include <print>
 #include <string>
 #include <cstddef>   // size_t
-#include <cstdio>    // stdin
+#include <cstdio>    // stdin, stdout
 #include <iostream>
 #include <iterator>  // istreambuf_iterator
 #include <optional>
@@ -127,11 +127,13 @@ main (int argc, char* argv[])
     }
   }
 
-  // Switch stdin to binary mode since on Windows we would otherwise get CRLF
-  // line endings in DER.
+  // Switch the standard streams to binary mode since on Windows the text
+  // mode would drop the CR from each CRLF in the DER that we read and add
+  // one before each LF in the DER that we write.
   //
 #ifdef _WIN32
-  _setmode (_fileno (stdin), _O_BINARY);
+  _setmode (_fileno (stdin),  _O_BINARY);
+  _setmode (_fileno (stdout), _O_BINARY);
 #endif
 
   cin.exceptions (ios_base::badbit);
