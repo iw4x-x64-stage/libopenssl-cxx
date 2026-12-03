@@ -184,9 +184,9 @@ namespace openssl
   // write(), and shutdown(). An operation returns want_input if it can't
   // proceed until more input is pushed, after which it must be repeated.
   // Any operation may produce output, even a read, which, for example,
-  // answers the peer's key update. So after every operation the caller must
-  // send all of the output before waiting for more input, since otherwise
-  // the peer may wait for it as well.
+  // refuses the peer's renegotiation with an alert. So after every operation
+  // the caller must send all of the output before waiting for more input,
+  // since otherwise the peer may wait for it as well.
   //
   // For example, the handshake over a blocking socket:
   //

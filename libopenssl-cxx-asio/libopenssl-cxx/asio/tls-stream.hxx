@@ -72,11 +72,12 @@ namespace openssl
   //
   // Each operation runs the matching session operation (see tls_session for
   // details) until it completes, sending the session's output to the next
-  // layer and reading the peer's data from it as the session needs. So any
-  // operation may read as well as write, which is why at most one operation
-  // may be outstanding at a time. An operation that needs no I/O, such as a
-  // read of data that the session already has, still completes through the
-  // handler's executor, as other Boost.Asio operations do.
+  // layer and reading the peer's data from it as the session needs. Since
+  // the operations share the session and the stream's buffers, and any of
+  // them may write, even a read, at most one operation may be outstanding
+  // at a time. An operation that needs no I/O, such as a read of data that
+  // the session already has, still completes through the handler's
+  // executor, as other Boost.Asio operations do.
   //
   // An operation completes with the next layer's error if the next layer
   // fails, and with the session's error if the connection fails (see
