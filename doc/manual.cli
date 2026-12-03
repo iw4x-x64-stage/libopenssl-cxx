@@ -315,27 +315,15 @@ never see a part of a note that someone changed. This is also why we don't
 use the incremental interface, \c{openssl::cipher_context}, here: it
 returns the decrypted data as it goes and only checks the tag at the end.
 
-Our program also holds the file in memory twice when decrypting, once
-sealed in \c{in} and once decrypted in the string that \c{open()} returns.
-For a large file we could decrypt it where it is with
-\c{openssl::open_in_place()}, which returns the size of the decrypted data
-that it writes from the beginning of the buffer:
-
-\
-  string in (read_input ());
-
-  ...
-
-  const span<char> sealed (span<char> (in).subspan (28));
-  const size_t n (openssl::open_in_place (aes, key, iv, header, sealed));
-
-  print (\"{}\", string_view (sealed.data (), n));
-\
-
-If the tag doesn't match, \c{open_in_place()} wipes the data before it
-throws, so we still never see a part of a note that someone changed. Each of
-the whole-data functions has such an in-place version, and
-\c{cipher_context} transforms the data in place with \c{update_in_place()}.
+\N|Our program holds the note in memory twice when decrypting, once sealed in
+\c{in} and once decrypted in the string that \c{open()} returns. A program
+that decrypts large files can avoid the copy with
+\c{openssl::open_in_place()}, which decrypts the data where it is and returns
+the size of the result. If the tag doesn't match, it wipes the data before
+it throws, so the program still never sees a part of a note that someone
+changed. Each whole-data function has such an in-place counterpart, and
+\c{cipher_context} transforms the data in place with
+\c{update_in_place()}.|
 
 The \c{openssl::invalid_data} exception is what the library throws for data
 that comes from outside the program and turns out to be invalid. It is
@@ -643,6 +631,10 @@ returns, is not a key: pass it through \c{openssl::hkdf()} first.|
 \li|The unauthenticated modes, such as CBC, tell nothing about whether the
 data was changed, and reporting their padding errors to someone who can
 choose the data lets them decrypt it. Prefer \c{seal()} and \c{open()}.|
+
+\li|When \c{decrypt_in_place()} throws, for example, on a padding error, the
+buffer holds partly decrypted data. Wipe it with \c{openssl::cleanse()}
+where this matters. The \c{open_in_place()} function wipes the data itself.|
 
 \li|A \c{std::string} that held a secret leaves its bytes in memory when
 destroyed. Wipe them with \c{openssl::cleanse()}, which the compiler
