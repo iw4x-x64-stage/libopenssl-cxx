@@ -4,9 +4,9 @@ version: 0.1.0-a.0.z
 type: lib
 language: c++
 project: libopenssl-cxx
-summary: OpenSSL cryptography for IW4x projects.
+summary: OpenSSL cryptography and TLS for IW4x projects.
 license: other: GPL-3.0-only with IW4x Linking Exception 1.1
-topics: development, cryptography, OpenSSL, libcrypto
+topics: cryptography, TLS, OpenSSL, libcrypto, libssl
 description-file: README.md
 changes-file: NEWS
 url: https://iw4x.io/projects/libopenssl-cxx/
@@ -17,6 +17,7 @@ build-error-email: wroy@proton.me
 depends: * build2 >= 0.18.0
 depends: * bpkg >= 0.18.0
 depends: libcrypto >= 3.0.0
+depends: libssl >= 3.0.0
 # Uncomment to regenerate the manual (see doc/buildfile for details).
 #
 #depends: * cli ^1.2.0- ? ($config.libopenssl_cxx.develop)

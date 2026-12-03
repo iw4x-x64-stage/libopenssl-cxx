@@ -22,13 +22,11 @@
 //
 namespace openssl
 {
-  // Throw error for the OpenSSL function that just failed, with the message
-  // formatted from the arguments, and clear the thread's error queue (see
-  // last_error() for details). If OpenSSL ran out of memory, then throw
-  // std::bad_alloc instead.
+  // If the OpenSSL function that just failed ran out of memory, then clear
+  // the thread's error queue and throw std::bad_alloc.
   //
-  template <std::formattable<char>... A> [[noreturn]] void
-  throw_error (std::format_string<A...> f, A&&... a)
+  inline void
+  throw_if_out_of_memory ()
   {
     // Since 3.2 the allocation functions record their failure themselves,
     // which makes it the earliest error, and some of the functions up the
@@ -46,7 +44,17 @@ namespace openssl
       ERR_clear_error ();
       throw std::bad_alloc ();
     }
+  }
 
+  // Throw error for the OpenSSL function that just failed, with the message
+  // formatted from the arguments, and clear the thread's error queue (see
+  // last_error() for details). If OpenSSL ran out of memory, then throw
+  // std::bad_alloc instead.
+  //
+  template <std::formattable<char>... A> [[noreturn]] void
+  throw_error (std::format_string<A...> f, A&&... a)
+  {
+    throw_if_out_of_memory ();
     throw error (last_error (), f, std::forward<A> (a)...);
   }
 

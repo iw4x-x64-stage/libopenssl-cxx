@@ -13,7 +13,7 @@
 \h0#preface|Preface|
 
 This document describes \c{libopenssl-cxx}, a C++ library for cryptography
-with OpenSSL. For the details of the library interface refer to the comments
+and TLS with OpenSSL. For the details of the library interface refer to the comments
 in its public headers. For the algorithms themselves see the
 \l{https://docs.openssl.org/3.0/man7/ OpenSSL documentation} and the
 specifications cited there.
@@ -26,8 +26,9 @@ cryptography library of OpenSSL, version 3.0 or later. It covers the
 \c{EVP} interface, which is what OpenSSL recommends for new code: random
 bytes, message digests, symmetric ciphers (including the authenticated
 modes), message authentication codes, key derivation, and asymmetric keys
-with signatures and key agreement. The secure transport (TLS) part of
-OpenSSL is not covered.
+with signatures and key agreement. It also covers TLS with \c{libssl},
+OpenSSL's TLS library, as connections that leave the I/O to the caller (see
+\l{#tls TLS} for details).
 
 The library works at the level of the \c{EVP} interface and doesn't try to
 hide it: an algorithm is selected by its OpenSSL name, such as
@@ -564,6 +565,135 @@ Each class gives access to the OpenSSL object that it wraps with its
 library doesn't expose. The object remains owned by the class.
 
 
+\h1#tls|TLS|
+
+The library's TLS comes in two parts. A context, \c{openssl::tls_context},
+holds the configuration that is shared by the connections on one side, such
+as our certificate and the certificates that we trust, and a session,
+\c{openssl::tls_session}, is one connection. Both are declared in
+\c{<libopenssl-cxx/tls.hxx>}.
+
+A client context verifies the server's certificate by default, so it needs
+the certificates to trust. Most clients trust the system's certificate
+store, which \c{use_default_trust()} loads, and pass the server's host name
+to the session, which the client sends to the server (with the SNI
+extension) and which the server's certificate must match:
+
+\
+openssl::tls_context ctx (openssl::tls_role::client);
+ctx.use_default_trust ();
+
+openssl::tls_session s (ctx, \"example.org\");
+\
+
+A server context needs its certificate chain and the matching private key,
+both in PEM:
+
+\
+openssl::tls_context ctx (openssl::tls_role::server);
+ctx.use_certificate (chain, openssl::pkey::load_private (key));
+
+openssl::tls_session s (ctx);
+\
+
+A session doesn't do any I/O. It takes the data that the transport received
+from the peer with \c{push_input()} and leaves the data to send to the peer
+for \c{pull_output()}, so moving the data between the session and the
+transport is up to us. This way the same session works with blocking
+sockets, with an event loop, and over any other transport. For example,
+here are the two functions that do it for a blocking POSIX socket:
+
+\
+void
+send_output (int sock, openssl::tls_session& s)
+{
+  char b[16384];
+
+  for (size_t n; (n = s.pull_output (b)) != 0; )
+  {
+    for (const char* p (b); n != 0; )
+    {
+      const ssize_t w (send (sock, p, n, 0));
+
+      if (w < 0)
+        throw system_error (errno,
+                            generic_category (),
+                            \"send failed\");
+
+      p += w;
+      n -= static_cast<size_t> (w);
+    }
+  }
+}
+
+void
+receive_input (int sock, openssl::tls_session& s)
+{
+  char b[16384];
+  const ssize_t n (recv (sock, b, sizeof (b), 0));
+
+  if (n < 0)
+    throw system_error (errno, generic_category (), \"recv failed\");
+
+  if (n == 0)
+    s.push_end ();
+  else
+    s.push_input (string_view (b, static_cast<size_t> (n)));
+}
+\
+
+The operations, \c{handshake()}, \c{read()}, \c{write()}, and
+\c{shutdown()}, return \c{openssl::tls_result}, whose status says what
+happened. If an operation needs more data from the peer, it returns
+\c{want_input} and we repeat it once we have pushed some. Any operation may
+leave output for the peer, even a read, so after every operation we send
+all of the output before waiting for more input, since otherwise the peer
+may wait for it as well. For example, the handshake:
+
+\
+void
+handshake (int sock, openssl::tls_session& s)
+{
+  for (;;)
+  {
+    const openssl::tls_result r (s.handshake ());
+    send_output (sock, s);
+
+    if (r.status == openssl::tls_status::complete)
+      break;
+
+    if (r.status == openssl::tls_status::failed)
+      throw system_error (r.error, \"TLS handshake failed\");
+
+    receive_input (sock, s);
+  }
+}
+\
+
+Reading and writing work the same way. A read returns \c{closed} once the
+peer closes the connection with TLS, and \c{shutdown()} does that for our
+side: its first call leaves the notification for the peer and it completes
+once the peer's arrives. If the transport ends before the peer closes the
+connection, the read fails instead, since someone between us and the peer
+may have cut the data short.
+
+A connection fails if the peer's data is not valid TLS, if the peer sends an
+alert, if the transport ends early, and if the peer's certificate fails
+verification. A failed operation returns \c{failed} with the reason in
+\c{tls_result::error}. For a failed verification the code is in
+\c{openssl::verify_category()}, with the reason as OpenSSL describes it, for
+example, \c{hostname mismatch} for a certificate of another host or
+\c{unable to get local issuer certificate} for one that we don't trust.
+Otherwise the code is in \c{openssl::category()} as usual, for example,
+\c{tlsv1 alert unknown ca} for a peer that didn't trust our certificate.
+
+The context also negotiates the application protocol with ALPN, which
+\c{set_alpn_protocols()} sets: a client offers its protocols and a server
+picks the first of its protocols that the client offers. Once the handshake
+is complete, \c{tls_session::alpn_protocol()} returns the protocol that was
+picked, if any.
+
+
 \h1#errors|Errors|
 
 The library tells three kinds of failures apart by who is to blame:
@@ -605,7 +735,10 @@ A few outcomes that look like failures are values instead, since telling
 them apart is what the function exists for. So \c{verify()} returns
 \c{false} for a signature that doesn't match, including one that is not
 even well-formed, and \c{constant_time_equal()} returns \c{false} for
-values that differ.
+values that differ. The same goes for the TLS sessions, whose operations
+return a connection's failure in their result, since a peer that sends
+something invalid is an ordinary outcome for a program on the network (see
+\l{#tls TLS} for details).
 
 
 \h1#security|Security Considerations|
@@ -635,6 +768,15 @@ choose the data lets them decrypt it. Prefer \c{seal()} and \c{open()}.|
 \li|When \c{decrypt_in_place()} throws, for example, on a padding error, the
 buffer holds partly decrypted data. Wipe it with \c{openssl::cleanse()}
 where this matters. The \c{open_in_place()} function wipes the data itself.|
+
+\li|A TLS client that passes no host to its session accepts any certificate
+that it trusts, which, with the system's certificate store, is the
+certificate of any site on the Internet. Pass the host that the program
+means to connect to.|
+
+\li|A TLS client that doesn't verify the server's certificate, which
+\c{set_verify_peer(false)} turns off, lets anyone between it and the server
+read and change the data. Only turn it off for testing.|
 
 \li|A \c{std::string} that held a secret leaves its bytes in memory when
 destroyed. Wipe them with \c{openssl::cleanse()}, which the compiler

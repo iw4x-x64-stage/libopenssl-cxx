@@ -8,6 +8,7 @@ impl_libs = # Implementation dependencies.
 # handles of our objects are pointers to OpenSSL's types.
 #
 import intf_libs += libcrypto%lib{crypto}
+import intf_libs += libssl%lib{ssl}
 
 lib{openssl-cxx}: {hxx ixx txx cxx}{** -version} hxx{version} $impl_libs $intf_libs
 

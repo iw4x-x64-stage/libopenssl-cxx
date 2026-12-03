@@ -4,7 +4,7 @@ The `libopenssl-cxx` project is a C++ interface to OpenSSL.
 
 The repository holds one package:
 
-* [`libopenssl-cxx`](libopenssl-cxx/README.md): the cryptography library.
+* [`libopenssl-cxx`](libopenssl-cxx/README.md): the cryptography and TLS library.
 
 Documentation: https://iw4x.io/projects/libopenssl-cxx/doc/
 
@@ -31,13 +31,14 @@ bdep update -a
 bdep test -a
 ```
 
-OpenSSL itself comes from the `libcrypto` package on cppget.org, which is
-built from source. To use the system's OpenSSL instead, which must be 3.0 or
-later, configure it as a system package by adding `?sys:libcrypto` to the
-`bdep init` command line. For example:
+OpenSSL itself comes from the `libcrypto` and `libssl` packages on
+cppget.org, which are built from source. To use the system's OpenSSL
+instead, which must be 3.0 or later, configure them as system packages by
+adding `?sys:libcrypto` and `?sys:libssl` to the `bdep init` command line.
+For example:
 
 ```
-bdep init -C @gcc cc config.cxx=g++ -- '?sys:libcrypto'
+bdep init -C @gcc cc config.cxx=g++ -- '?sys:libcrypto' '?sys:libssl'
 ```
 
 On Windows we build with MSVC from the x64 Native Tools Command Prompt or the

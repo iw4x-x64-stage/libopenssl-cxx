@@ -1,0 +1,264 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The certificates and keys were generated with the openssl command for
+# these tests, all P-256 and valid for 100 years. The test CA signed the
+# server certificate, which is for localhost and 127.0.0.1 and is also good
+# for client authentication, and the other CA is a self-signed certificate
+# that nothing is signed with.
+
+# Test CA.
+#
++cat <<EOI >=ca.pem
+-----BEGIN CERTIFICATE-----
+MIIBiDCCAS6gAwIBAgIUIHfyPvkwLZ4NKLdwqB3lf4nwqAIwCgYIKoZIzj0EAwIw
+ITEfMB0GA1UEAwwWbGlib3BlbnNzbC1jeHggdGVzdCBDQTAgFw0yNjEyMDMxNTMy
+MTZaGA8yMTI2MTEwOTE1MzIxNlowITEfMB0GA1UEAwwWbGlib3BlbnNzbC1jeHgg
+dGVzdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABOjsudwbrGG6VZRqkoJq
+sBca6k539DdAM1PanyZq5Ounl+2zIh3WehvUwdlH1ifgE62LDh8gwIf+PFVlhxIU
+PqmjQjBAMB0GA1UdDgQWBBQAKzrf527ft9WBkz3yfT32OsADVDAPBgNVHRMBAf8E
+BTADAQH/MA4GA1UdDwEB/wQEAwIBBjAKBggqhkjOPQQDAgNIADBFAiA288ANHd79
+GCbhCJmiR4fCxwQRhkyLl/HLRLOiPqHOEgIhAIfLYjILmNsVc17Pq/ox1WUYtKgW
+k3QXSkb0h8mD20tv
+-----END CERTIFICATE-----
+EOI
+
+# Server certificate and its key.
+#
++cat <<EOI >=server.pem
+-----BEGIN CERTIFICATE-----
+MIIBkzCCATqgAwIBAgIUCz2SmHb162Y8qBBfUO/YLBP+a3EwCgYIKoZIzj0EAwIw
+ITEfMB0GA1UEAwwWbGlib3BlbnNzbC1jeHggdGVzdCBDQTAgFw0yNjEyMDMxNTMy
+MTZaGA8yMTI2MTEwOTE1MzIxNlowFDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYH
+KoZIzj0CAQYIKoZIzj0DAQcDQgAERdwkbUuZVDOh3QPt+aEnUAU33254irnu4Lxo
+a1fSsQG5xZ7qMnb/MmuyKtMENyQq/ckycWyDbNGb1WxaoWluS6NbMFkwDAYDVR0T
+AQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsG
+AQUFBwMCMBoGA1UdEQQTMBGCCWxvY2FsaG9zdIcEfwAAATAKBggqhkjOPQQDAgNH
+ADBEAiBEi8ohWnBOtJqpFcX+yvzj2PuxhhNLPpGKmGsRmBEnDQIgLOhJxdCZ2Uyr
+6eguwcJlKOy34rosObVavCHHkVn4gzE=
+-----END CERTIFICATE-----
+EOI
++cat <<EOI >=server-key.pem
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSzZzfT9PzfNNoGW0
+8DSfiLR0HvT4w6l+6DCPclduWzahRANCAARF3CRtS5lUM6HdA+35oSdQBTffbniK
+ue7gvGhrV9KxAbnFnuoydv8ya7Iq0wQ3JCr9yTJxbINs0ZvVbFqhaW5L
+-----END PRIVATE KEY-----
+EOI
+
+# Other CA and its key.
+#
++cat <<EOI >=other.pem
+-----BEGIN CERTIFICATE-----
+MIIBezCCASCgAwIBAgIUWHjYmhbZm1hDdxpInr0abqbVEFowCgYIKoZIzj0EAwIw
+IjEgMB4GA1UEAwwXbGlib3BlbnNzbC1jeHggb3RoZXIgQ0EwIBcNMjYxMjAzMTUz
+MjE2WhgPMjEyNjExMDkxNTMyMTZaMCIxIDAeBgNVBAMMF2xpYm9wZW5zc2wtY3h4
+IG90aGVyIENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYdWyhVE9KKHx0vtk
+TO0S5QZe8hNsdoVSUln9PCk6CLGBe6uCh4IAT0rPrQfdQj7ZCviK0jVwXPVxUTHa
+5ELKoqMyMDAwHQYDVR0OBBYEFMgb79gMH4uFFZd//uh7Yhsg612DMA8GA1UdEwEB
+/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhALYKTypMDxCYP0xjz1/PFSYfsOX4
+V9E1cprpRfrEqlutAiEApRCVcLSUJyKEG1//IMzVJOr23p67+vaGBRgp3iJoIVM=
+-----END CERTIFICATE-----
+EOI
++cat <<EOI >=other-key.pem
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg7B9eAzqwmoYXDoPn
+KCHVb6LKGfyTd/zEr2ANpqVRKH2hRANCAARh1bKFUT0oofHS+2RM7RLlBl7yE2x2
+hVJSWf08KToIsYF7q4KHggBPSs+tB91CPtkK+IrSNXBc9XFRMdrkQsqi
+-----END PRIVATE KEY-----
+EOI
+
++cat <<EOI >=garbage.pem
+not a certificate
+EOI
+
+w = $~
+
+# The server's certificate and key, and the driver that connects to it with
+# the test CA trusted.
+#
+s = $w/server.pem $w/server-key.pem
+c = $* --trust $w/ca.pem --host localhost
+
+: connect
+:
+{{
+  : basic
+  :
+  $c $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : ip-address
+  :
+  $* --trust $w/ca.pem --host 127.0.0.1 $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : no-host
+  :
+  $* --trust $w/ca.pem $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : no-data
+  :
+  $c $s <:'' >'shutdown: complete'
+
+  : tls1.3
+  :
+  $c --tls1.3 $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : byte-at-a-time
+  :
+  $c --chunk 1 $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : large
+  :
+  : Test the data that takes many records, transferred in odd parts.
+  :
+  $c --chunk 1000 --repeat 20000 $s <'hello' >>EOO
+  echo: 120000 bytes
+  shutdown: complete
+  EOO
+
+  : truncated
+  :
+  $c --truncate $s <'hello' >>EOO != 0
+  echo: 6 bytes
+  client read: openssl: unexpected eof while reading
+  EOO
+}}
+
+: verify
+:
+: Note that OpenSSL 4.0 dropped the 'ssl/' prefix from the alert reasons.
+:
+{{
+  : hostname-mismatch
+  :
+  $* --trust $w/ca.pem --host example.org $s <'hello' >>~%EOO% != 0
+  client handshake: openssl-verify: hostname mismatch
+  %server handshake: openssl: (ssl/)?tls alert bad certificate%
+  EOO
+
+  : ip-address-mismatch
+  :
+  $* --trust $w/ca.pem --host 127.0.0.2 $s <'hello' >>~%EOO% != 0
+  client handshake: openssl-verify: IP address mismatch
+  %server handshake: openssl: (ssl/)?tls alert bad certificate%
+  EOO
+
+  : untrusted
+  :
+  $* --trust $w/other.pem --host localhost $s <'hello' >>EOO != 0
+  client handshake: openssl-verify: unable to get local issuer certificate
+  server handshake: openssl: tlsv1 alert unknown ca
+  EOO
+
+  : no-trust
+  :
+  $* --host localhost $s <'hello' >>EOO != 0
+  client handshake: openssl-verify: unable to get local issuer certificate
+  server handshake: openssl: tlsv1 alert unknown ca
+  EOO
+
+  : no-verify
+  :
+  $* --no-verify --host example.org $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+}}
+
+: alpn
+:
+{{
+  : selected
+  :
+  $c --client-alpn h2,http/1.1 --server-alpn http/1.1 $s <'hello' >>EOO
+  alpn: http/1.1
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : server-preference
+  :
+  $c --client-alpn http/1.1,h2 --server-alpn h2,http/1.1 $s <'hello' >>EOO
+  alpn: h2
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : no-common
+  :
+  $c --client-alpn h2 --server-alpn http/1.1 $s <'hello' >>EOO != 0
+  server handshake: openssl: no application protocol
+  client handshake: openssl: tlsv1 alert no application protocol
+  EOO
+
+  : client-only
+  :
+  $c --client-alpn h2 $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : server-only
+  :
+  $c --server-alpn h2 $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+}}
+
+: client-certificate
+:
+: The server certificate is also good for client authentication.
+:
+{{
+  : verified
+  :
+  $c --verify-client $w/ca.pem --client $s $s <'hello' >>EOO
+  echo: 6 bytes
+  shutdown: complete
+  EOO
+
+  : missing
+  :
+  $c --verify-client $w/ca.pem $s <'hello' >>EOO != 0
+  server handshake: openssl: peer did not return a certificate
+  EOO
+
+  : untrusted
+  :
+  $c --verify-client $w/ca.pem --client $w/other.pem $w/other-key.pem $s \
+     <'hello' >>EOO != 0
+  server handshake: openssl-verify: self-signed certificate
+  EOO
+}}
+
+: certificate
+:
+{{
+  : key-mismatch
+  :
+  $c $w/server.pem $w/other-key.pem >>EOO != 0
+  server certificate: private key doesn't match certificate: key values mismatch
+  EOO
+
+  : invalid
+  :
+  $c $w/garbage.pem $w/server-key.pem >>EOO != 0
+  server certificate: invalid PEM certificate: no start line
+  EOO
+}}

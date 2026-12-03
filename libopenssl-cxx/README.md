@@ -1,7 +1,7 @@
-# libopenssl-cxx - OpenSSL cryptography for IW4x projects.
+# libopenssl-cxx - OpenSSL cryptography and TLS for IW4x projects.
 
 The `libopenssl-cxx` library is a C++ interface to the cryptography of
-OpenSSL's `libcrypto`. It holds each OpenSSL object in a C++ object that
+OpenSSL's `libcrypto` and to the TLS of its `libssl`. It holds each OpenSSL object in a C++ object that
 frees it, fetches the algorithms by name from the OpenSSL providers, and
 reports every OpenSSL failure as a C++ exception, leaving the thread's error
 queue empty.

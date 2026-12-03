@@ -1,8 +1,8 @@
 : 1
 summary: libopenssl-cxx project repository
 
-# The stable section of cppget.org, which is where libcrypto, the OpenSSL
-# library that we wrap, comes from.
+# The stable section of cppget.org, which is where libcrypto and libssl,
+# the OpenSSL libraries that we wrap, come from.
 #
 :
 role: prerequisite
