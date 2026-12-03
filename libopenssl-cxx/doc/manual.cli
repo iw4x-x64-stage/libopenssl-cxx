@@ -114,19 +114,22 @@ fetching pkg:cppget.org/stable (prerequisite of
 synchronizing:
   new libz/1.3.100 (required by libcrypto)
   new libzstd/1.5.5+1 (required by libcrypto)
-  new libcrypto/3.3.1 (required by libopenssl-cxx)
+  new libcrypto/3.3.1 (required by libopenssl-cxx, libssl)
+  new libssl/3.3.1 (required by libopenssl-cxx)
   new libopenssl-cxx/0.1.0-a.0... (required by seal)
   new seal/0.1.0-a.0.19700101000000
 \
 
-As you can see, \c{libopenssl-cxx} depends on \c{libcrypto}, which comes
-from the \c{cppget.org} package repository and is built from source along
-with \c{libz} and \c{libzstd}, the compression libraries that OpenSSL
-uses. To use the OpenSSL that comes with the system instead, which must be
-version 3.0 or later, we would configure \c{libcrypto} as a system package:
+As you can see, \c{libopenssl-cxx} depends on \c{libcrypto} and
+\c{libssl}, which come from the \c{cppget.org} package repository and are
+built from source along with \c{libz} and \c{libzstd}, the compression
+libraries that OpenSSL uses. To use the OpenSSL that comes with the system
+instead, which must be version 3.0 or later, we would configure
+\c{libcrypto} and \c{libssl} as system packages:
 
 \
-$ bdep init -C @gcc cc config.cxx=g++ -- '?sys:libcrypto'
+$ bdep init -C @gcc cc config.cxx=g++ -- \\
+    '?sys:libcrypto' '?sys:libssl'
 \
 
 We are now ready to write some code.
