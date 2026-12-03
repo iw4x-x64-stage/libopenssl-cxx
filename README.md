@@ -40,6 +40,15 @@ bdep update -a
 bdep test -a
 ```
 
+OpenSSL itself comes from the `libcrypto` package on cppget.org, which is
+built from source. To use the system's OpenSSL instead, which must be 3.0 or
+later, configure it as a system package by adding `?sys:libcrypto` to the
+`bdep init` command line. For example:
+
+```
+bdep init -C @gcc cc config.cxx=g++ -- '?sys:libcrypto'
+```
+
 On Windows we build with MSVC from the x64 Native Tools Command Prompt or the
 matching PowerShell, which builds 64-bit binaries. For example:
 

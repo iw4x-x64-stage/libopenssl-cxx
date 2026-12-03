@@ -1,0 +1,19 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+: fetch
+: Test reporting the failure of an OpenSSL function
+:
+{{
+  $* fetch SHA2-256 >'SHA2-256' : known
+
+  : unknown
+  :
+  $* fetch MD7 2>>EOE != 0
+  error: unable to fetch digest MD7: unsupported
+  EOE
+}}
+
+$* system >'generic: ENOENT'                : system
+$* latest >'openssl: unsupported algorithm' : latest
+$* empty  >'openssl: internal error'        : empty

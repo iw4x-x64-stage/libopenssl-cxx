@@ -1,0 +1,51 @@
+// Copyright (c) the IW4x authors (see the AUTHORS file).
+// SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+#pragma once
+
+#include <new>          // bad_alloc
+#include <format>
+#include <utility>      // forward()
+#include <string_view>
+#include <system_error> // error_code
+
+#include <openssl/err.h>
+
+#include <libopenssl-cxx/types.hxx>
+
+// Implementation details shared by the source files. This header is not
+// installed (see the buildfile for details).
+//
+namespace openssl
+{
+  // Throw error for the OpenSSL function that just failed, with the message
+  // formatted from the arguments, and clear the thread's error queue (see
+  // last_error() for details). If OpenSSL ran out of
+  // memory, then throw std::bad_alloc instead.
+  //
+  template <std::formattable<char>... A> [[noreturn]] void
+  throw_error (std::format_string<A...> f, A&&... a)
+  {
+    const std::error_code c (last_error ());
+
+    if (c.category () == category () &&
+        ERR_GET_REASON (static_cast<unsigned long> (c.value ())) ==
+        ERR_R_MALLOC_FAILURE)
+      throw std::bad_alloc ();
+
+    throw error (c, f, std::forward<A> (a)...);
+  }
+
+  // Return the data as the pointer that the OpenSSL functions take.
+  //
+  // Note that an empty view may have no data at all, while some functions
+  // take a null pointer to mean something else, for example, that the key
+  // stays the same. So we never pass a null pointer for empty data.
+  //
+  inline const unsigned char*
+  bytes (std::string_view s) noexcept
+  {
+    return reinterpret_cast<const unsigned char*> (
+      s.data () != nullptr ? s.data () : "");
+  }
+}

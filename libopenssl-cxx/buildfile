@@ -3,7 +3,11 @@
 
 intf_libs = # Interface dependencies.
 impl_libs = # Implementation dependencies.
-#import xxxx_libs += libhello%lib{hello}
+
+# The public headers include OpenSSL's type declarations, which the native
+# handles of our objects are typed with.
+#
+import intf_libs += libcrypto%lib{crypto}
 
 lib{openssl-cxx}: {hxx ixx txx cxx}{** -version} hxx{version} $impl_libs $intf_libs
 
@@ -15,6 +19,11 @@ cxx.poptions =+ "-I$out_root" "-I$src_root"
 
 obja{*}: cxx.poptions += -DLIBOPENSSL_CXX_STATIC_BUILD
 objs{*}: cxx.poptions += -DLIBOPENSSL_CXX_SHARED_BUILD
+
+# Only use the OpenSSL interface that 3.0 has and hasn't deprecated, so that
+# we build against any OpenSSL from 3.0 on.
+#
+cxx.poptions += -DOPENSSL_API_COMPAT=30000 -DOPENSSL_NO_DEPRECATED
 
 # Export options.
 #
@@ -44,3 +53,8 @@ else
   install         = include/libopenssl-cxx/
   install.subdirs = true
 }
+
+# Don't install the utility header since it's an implementation detail that
+# no public header includes.
+#
+hxx{utility}@./: install = false
