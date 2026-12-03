@@ -4,12 +4,14 @@
 #pragma once
 
 #include <new>          // bad_alloc
+#include <memory>       // unique_ptr
 #include <format>
 #include <utility>      // forward()
 #include <string_view>
 #include <system_error> // error_code
 
 #include <openssl/err.h>
+#include <openssl/evp.h>
 
 #include <libopenssl-cxx/types.hxx>
 
@@ -48,4 +50,15 @@ namespace openssl
     return reinterpret_cast<const unsigned char*> (
       s.data () != nullptr ? s.data () : "");
   }
+
+  // Owning OpenSSL object handles, for the objects that a function frees
+  // when it returns, unless it passes their ownership to one of ours.
+  //
+  struct md_ctx_deleter
+  {
+    void
+    operator() (EVP_MD_CTX* c) const noexcept {EVP_MD_CTX_free (c);}
+  };
+
+  using md_ctx = std::unique_ptr<EVP_MD_CTX, md_ctx_deleter>;
 }
