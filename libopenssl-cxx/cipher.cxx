@@ -345,8 +345,16 @@ namespace openssl
     // the caller's fault from the data's. Note that with padding the
     // ciphertext is at least one block.
     //
-    if (const size_t b (algorithm_.block_size ()); b > 1)
+    // Note also that only ECB and CBC are block modes as far as the data
+    // size goes. OCB, for example, reports the block size of its cipher but
+    // takes data of any size.
+    //
+    const int m (EVP_CIPHER_get_mode (algorithm_.native_handle ()));
+
+    if (m == EVP_CIPH_ECB_MODE || m == EVP_CIPH_CBC_MODE)
     {
+      const size_t b (algorithm_.block_size ());
+
       if (dec && (size_ % b != 0 ||
                   (padding_ == cipher_padding::pkcs7 && size_ == 0)))
         throw invalid_data (

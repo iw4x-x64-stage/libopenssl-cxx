@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
 
 # The test vectors come from NIST SP 800-38A (F.2.1, F.5.1), from the GCM
-# specification (test cases 2, 4, and 6), and from RFC 8439 (2.8.2). The
-# expected results of the padded and larger data come from the openssl enc
-# command. The driver also checks that each result turns back into the
-# data, which makes every test a round trip as well.
+# specification (test cases 2, 4, and 6), from RFC 8439 (2.8.2), and from
+# RFC 7253 (A). The expected results of the padded and larger data come
+# from the openssl enc command. The driver also checks that each result
+# turns back into the data, which makes every test a round trip as well.
 
 # Text whose 1kb paragraph repeats in the larger file.
 #
@@ -193,6 +193,35 @@ EOO
   3ff4def08e4b7a9de576d26586cec64b6116
   1ae10b594f09e26a7e902ecbd0600691
   EOO
+}}
+
+: ocb
+: Test the OCB mode, which takes data of any size even though its cipher
+: has 16-byte blocks
+:
+{{
+  k = 000102030405060708090a0b0c0d0e0f
+
+  : empty
+  :
+  $* AES-128-OCB $k bbaa99887766554433221100 <:'' >>EOO
+  785407bfffc8ad9edcc5520ac9111ee6
+  EOO
+
+  : partial
+  : Test data shorter than a block
+  :
+  $* --aad 0001020304050607 AES-128-OCB $k bbaa99887766554433221101 \
+     <'0001020304050607' >>EOO
+  6820b3657b6f615a
+  5725bda0d3b4eb3a257c9af1f8f03009
+  EOO
+
+  : decrypt
+  :
+  $* --decrypt --aad 0001020304050607 --tag 5725bda0d3b4eb3a257c9af1f8f03009 \
+     AES-128-OCB $k bbaa99887766554433221101 <'6820b3657b6f615a' \
+     >'0001020304050607'
 }}
 
 : chunk
