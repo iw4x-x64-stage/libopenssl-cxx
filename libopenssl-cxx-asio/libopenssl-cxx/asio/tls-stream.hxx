@@ -27,14 +27,14 @@ namespace openssl
   template <typename S>
   concept async_stream =
     requires (S& s, boost::asio::mutable_buffer m, boost::asio::const_buffer c)
-    {
-      typename S::executor_type;
+  {
+    typename S::executor_type;
 
-      {s.get_executor ()} -> std::convertible_to<typename S::executor_type>;
+    {s.get_executor ()} -> std::convertible_to<typename S::executor_type>;
 
-      s.async_read_some (m, boost::asio::deferred);
-      s.async_write_some (c, boost::asio::deferred);
-    };
+    s.async_read_some (m, boost::asio::deferred);
+    s.async_write_some (c, boost::asio::deferred);
+  };
 
   // Boost.Asio buffer sequences that a read fills and that a write takes.
   //
