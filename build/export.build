@@ -1,0 +1,6 @@
+$out_root/
+{
+  include libopenssl-cxx/
+}
+
+export $out_root/libopenssl-cxx/$import.target
