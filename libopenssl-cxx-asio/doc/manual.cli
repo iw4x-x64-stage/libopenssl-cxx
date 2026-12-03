@@ -15,7 +15,9 @@
 This document describes \c{libopenssl-cxx-asio}, a C++ library that runs
 the TLS sessions of \c{libopenssl-cxx} over Boost.Asio streams. For the
 details of the library interface refer to the comments in its public
-header.
+header. For Boost.Asio itself see its
+\l{https://www.boost.org/doc/libs/latest/doc/html/boost_asio.html
+documentation}.
 
 We recommend reading the \c{libopenssl-cxx} manual first, its TLS chapter
 in particular, since this library builds on it and this document doesn't
@@ -30,8 +32,7 @@ the data to send to the peer, and moving the data is up to us. The
 \c{libopenssl-cxx-asio} library does this moving for Boost.Asio. Its
 \c{openssl::tls_stream} takes a Boost.Asio stream, such as a TCP socket,
 and a session, and is a Boost.Asio stream itself. So it works wherever one
-does: with \c{asio::async_read()} and \c{asio::async_write()}, with
-coroutines and other completion tokens, and with Beast's HTTP.
+does, for example, with \c{asio::async_read()} and with Beast's HTTP.
 
 We begin with a tutorial introduction that builds a small program for
 fetching a web page over HTTPS. The remaining chapters then cover the
@@ -242,11 +243,11 @@ handshake is complete, the stream reads and writes the data in the clear,
 so we send the request with \c{asio::async_write()} and read the response
 with \c{asio::async_read()}, as we would with the socket itself.
 
-Reading until the connection ends is how HTTP/1.1 ends a response with
-\c{Connection: close}, so we read until the read fails. The stream reports
-the end of the data with \c{asio::error::eof}, as a socket does, once the
+With \c{Connection: close} the server closes the connection once it has
+sent the response, so we read until the read fails. The stream reports the
+end of the data with \c{asio::error::eof}, as a socket does, once the
 server closes the connection with TLS, which is when we have the whole
-response. Any other failure, however, means that we don't, so we use
+response. Any other failure, however, means that we may not, so we use
 \c{as_tuple} to look at the error ourselves, print what we got either way,
 and throw for anything but the end of the data. Finally, we close our side
 of the connection with TLS as well.
@@ -270,8 +271,8 @@ Connection: close
 \
 
 Now let's try a few hosts that the \l{https://badssl.com badssl.com} project
-runs for testing TLS clients, whose certificates are for another host, have
-expired, and come from a certificate authority that nobody trusts:
+runs for testing TLS clients, each with a certificate that fails
+verification in a different way:
 
 \
 $ fetch/fetch wrong.host.badssl.com
@@ -294,20 +295,20 @@ Finally, let's fetch a page from a server that doesn't close the connection
 with TLS:
 
 \
-$ fetch/fetch www.google.com | head -n 1
-HTTP/1.1 200 OK
+$ fetch/fetch www.google.com >/dev/null
 error: unexpected eof while reading
 \
 
 The server sent the whole response and then closed the TCP connection
-without closing the TLS connection first, which many servers do. For us
+without closing the TLS connection first, as Google's servers do. For us
 this looks exactly like someone cutting the response short, so the read
 fails with \c{openssl::tls_truncated()} and our program reports the
 failure, even though the response is complete. A program that knows where
-the response ends, from its \c{Content-Length} or its chunked encoding, may
-instead treat this failure as the end of the connection once it has the
-whole response. This is what an HTTP library, such as Beast, does for us
-(see \l{#beast Beast} for details).
+the response ends, from its \c{Content-Length} header or its chunked
+encoding, may instead treat this failure as the end of the connection once
+it has the whole response. An HTTP library, such as Beast, uses the same
+knowledge to stop reading at the response's end (see \l{#beast Beast} for
+details).
 
 
 \h1#operations|Operations|
@@ -316,15 +317,17 @@ The stream has four operations: \c{async_handshake()},
 \c{async_read_some()}, \c{async_write_some()}, and \c{async_shutdown()}.
 Each runs the matching session operation until it completes, sending the
 session's output to the next layer and reading the peer's data from it as
-the session needs. This makes for a few differences from the operations of
-a socket.
+the session needs. This makes for a few differences from a socket's
+operations.
 
-First, any operation may read as well as write, even a write, since, for
-example, the peer may update its keys at any time. So the stream doesn't
-support the full-duplex use of a socket, such as a read in one coroutine
-while another writes: at most one operation may be outstanding at a time,
-which is a contract that the stream checks. The protocols that take turns
-between the requests and the responses, such as HTTP/1.1, never need more.
+First, the operations share the session and the stream's buffers, and any
+of them may write, even a read, which, for example, refuses the peer's
+renegotiation with an alert. So the stream doesn't support the full-duplex
+use of a socket, such as a read in one coroutine while another writes: at
+most one operation may be outstanding at a time, which is a contract that
+the stream checks (see \l{#contracts Programming Errors} for details).
+Protocols that take turns between requests and responses, such as
+HTTP/1.1, never need more.
 
 Second, a write completes once the data is sent to the next layer in TLS
 records, which may take several of the next layer's writes, and it takes
@@ -334,8 +337,8 @@ with other Boost.Asio operations, the handler then still runs through its
 executor and never inside the function that started the operation.
 
 Third, a read and a write use the first non-empty buffer of their buffer
-sequence, as the socket operations do, and complete with zero bytes right
-away if all of the buffers are empty.
+sequence, as the socket operations do, and complete with zero bytes,
+without any I/O, if all of the buffers are empty.
 
 Finally, an operation that fails, including one that is canceled, leaves
 the connection in an unknown state, since some of the TLS records may be
@@ -361,12 +364,17 @@ beast::get_lowest_layer (s).expires_after (chrono::seconds (30));
 co_await s.async_handshake (asio::use_awaitable);
 \
 
-Beast reads an HTTP message until its end, which the message's headers say,
-so it doesn't need the end of the connection and never sees a server close
-the TCP connection early (see \l{#intro-fetch Fetching a Page} for
-details). Note also that Beast's \c{ssl_stream} has an \c{async_handshake()}
-that takes the side of the connection, while here the session's context
-says it.
+Beast stops reading a message at the end that its \c{Content-Length}
+header or its chunked encoding gives, so for such a message it doesn't need
+the end of the connection, and a server that closes the TCP connection
+early doesn't fail the read (see \l{#intro-fetch Fetching a Page} for
+details). Only a message that has neither ends with the connection, and
+then Beast's read fails with \c{openssl::tls_truncated()} if the server
+doesn't close the connection with TLS.
+
+Note also that Beast's \c{ssl_stream} has an \c{async_handshake()} that
+takes the side of the connection, while here the session's context says
+it.
 
 
 \h1#errors|Errors|
@@ -384,8 +392,36 @@ holds the original \c{std::error_code} and compares equal to it. So, for
 example, a program that knows where the peer's data ends may check for a
 truncated connection with \c{e\ ==\ openssl::tls_truncated()}.
 
-Note that the stream itself throws nothing other than the exceptions of
-\c{libopenssl-cxx}'s sessions, such as \c{std::bad_alloc}, and those of the
-next layer and of Boost.Asio. Everything that the peer and the transport do
-is an error in the operation's completion.
+Note that the stream itself only throws \c{std::bad_alloc}, when it runs
+out of memory, while the next layer and Boost.Asio may throw their
+exceptions as usual. Everything that the peer and the transport do is an
+error in the operation's completion.
+
+
+\h1#contracts|Programming Errors|
+
+Using the stream in a way that its documentation rules out is a programming
+error, which the library reports as a contract violation, the same way
+\c{libopenssl-cxx} does. Let's see what happens if we start a read while
+the handshake is still outstanding:
+
+\
+s.async_handshake (asio::detached);
+s.async_read_some (asio::buffer (buf), asio::detached);
+\
+
+The read fails the stream's precondition as soon as we start it:
+
+\
+tls-stream.txx:52: error: precondition violated: !stream_.busy_
+tls-stream.txx:52: note: in 'operator()'
+\
+
+The violation goes to \c{libopenssl-cxx}'s contract handler, which, by
+default, prints this report to \c{stderr} and aborts the process. Since
+the stream's checks are in its header, they are compiled into our program,
+so the \c{LIBOPENSSL_CXX_CONTRACT} macro selects their amount when
+building our program (see the Programming Errors chapter of the
+\c{libopenssl-cxx} manual for how to install a handler and for the
+macro's values).
 "
