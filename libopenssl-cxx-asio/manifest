@@ -1,0 +1,24 @@
+: 1
+name: libopenssl-cxx-asio
+version: 0.1.0-a.0.z
+type: lib,binless
+language: c++
+project: libopenssl-cxx
+summary: OpenSSL TLS on Boost.Asio for IW4x projects.
+license: other: GPL-3.0-only with IW4x Linking Exception 1.1
+topics: TLS, OpenSSL, Boost.Asio, networking
+description-file: README.md
+changes-file: NEWS
+url: https://iw4x.io/projects/libopenssl-cxx/
+doc-url: https://iw4x.io/projects/libopenssl-cxx/doc/
+src-url: https://github.com/iw4x-x64-stage/libopenssl-cxx
+email: wroy@proton.me
+build-error-email: wroy@proton.me
+depends: * build2 >= 0.18.0
+depends: * bpkg >= 0.18.0
+depends: libopenssl-cxx == $
+depends: libboost-asio ^1.91.0
+# Uncomment to regenerate the manual (see doc/buildfile for details).
+#
+#depends: * cli ^1.2.0- ? ($config.libopenssl_cxx_asio.develop)
+builds: default

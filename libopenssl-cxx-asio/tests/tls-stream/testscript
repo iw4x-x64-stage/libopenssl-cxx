@@ -1,0 +1,88 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The certificates and keys are the libopenssl-cxx TLS tests' (see its
+# tests/tls/testscript for details).
+
+# Test CA.
+#
++cat <<EOI >=ca.pem
+-----BEGIN CERTIFICATE-----
+MIIBiDCCAS6gAwIBAgIUIHfyPvkwLZ4NKLdwqB3lf4nwqAIwCgYIKoZIzj0EAwIw
+ITEfMB0GA1UEAwwWbGlib3BlbnNzbC1jeHggdGVzdCBDQTAgFw0yNjEyMDMxNTMy
+MTZaGA8yMTI2MTEwOTE1MzIxNlowITEfMB0GA1UEAwwWbGlib3BlbnNzbC1jeHgg
+dGVzdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABOjsudwbrGG6VZRqkoJq
+sBca6k539DdAM1PanyZq5Ounl+2zIh3WehvUwdlH1ifgE62LDh8gwIf+PFVlhxIU
+PqmjQjBAMB0GA1UdDgQWBBQAKzrf527ft9WBkz3yfT32OsADVDAPBgNVHRMBAf8E
+BTADAQH/MA4GA1UdDwEB/wQEAwIBBjAKBggqhkjOPQQDAgNIADBFAiA288ANHd79
+GCbhCJmiR4fCxwQRhkyLl/HLRLOiPqHOEgIhAIfLYjILmNsVc17Pq/ox1WUYtKgW
+k3QXSkb0h8mD20tv
+-----END CERTIFICATE-----
+EOI
+
+# Server certificate and its key.
+#
++cat <<EOI >=server.pem
+-----BEGIN CERTIFICATE-----
+MIIBkzCCATqgAwIBAgIUCz2SmHb162Y8qBBfUO/YLBP+a3EwCgYIKoZIzj0EAwIw
+ITEfMB0GA1UEAwwWbGlib3BlbnNzbC1jeHggdGVzdCBDQTAgFw0yNjEyMDMxNTMy
+MTZaGA8yMTI2MTEwOTE1MzIxNlowFDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYH
+KoZIzj0CAQYIKoZIzj0DAQcDQgAERdwkbUuZVDOh3QPt+aEnUAU33254irnu4Lxo
+a1fSsQG5xZ7qMnb/MmuyKtMENyQq/ckycWyDbNGb1WxaoWluS6NbMFkwDAYDVR0T
+AQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0lBBYwFAYIKwYBBQUHAwEGCCsG
+AQUFBwMCMBoGA1UdEQQTMBGCCWxvY2FsaG9zdIcEfwAAATAKBggqhkjOPQQDAgNH
+ADBEAiBEi8ohWnBOtJqpFcX+yvzj2PuxhhNLPpGKmGsRmBEnDQIgLOhJxdCZ2Uyr
+6eguwcJlKOy34rosObVavCHHkVn4gzE=
+-----END CERTIFICATE-----
+EOI
++cat <<EOI >=server-key.pem
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSzZzfT9PzfNNoGW0
+8DSfiLR0HvT4w6l+6DCPclduWzahRANCAARF3CRtS5lUM6HdA+35oSdQBTffbniK
+ue7gvGhrV9KxAbnFnuoydv8ya7Iq0wQ3JCr9yTJxbINs0ZvVbFqhaW5L
+-----END PRIVATE KEY-----
+EOI
+
+w = $~
+
+# The driver with the test CA trusted by the client and the server's
+# certificate and key.
+#
+c = $* $w/ca.pem $w/server.pem $w/server-key.pem
+
+: basic
+:
+$c <'hello' >>EOO
+echo: 6 bytes
+shutdown: complete
+EOO
+
+: no-data
+:
+$c <:'' >'shutdown: complete'
+
+: large
+:
+: Test the data that takes many records and many reads and writes.
+:
+$* --repeat 100000 $w/ca.pem $w/server.pem $w/server-key.pem <'hello' >>EOO
+echo: 600000 bytes
+shutdown: complete
+EOO
+
+: hostname-mismatch
+:
+: Note that OpenSSL 4.0 dropped the 'ssl/' prefix from the alert reasons.
+:
+$* --host example.org $w/ca.pem $w/server.pem $w/server-key.pem <'hello' | \
+  sort >>~%EOO%
+client handshake: hostname mismatch
+%server handshake: (ssl/)?tls alert bad certificate%
+EOO
+
+: truncated
+:
+$* --truncate $w/ca.pem $w/server.pem $w/server-key.pem <'hello' >>EOO
+echo: 6 bytes
+client read: unexpected eof while reading
+EOO

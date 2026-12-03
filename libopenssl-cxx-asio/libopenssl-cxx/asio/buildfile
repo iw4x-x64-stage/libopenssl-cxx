@@ -1,0 +1,35 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+intf_libs = # Interface dependencies.
+
+# The library is a template over Boost.Asio's streams that runs the TLS
+# sessions of libopenssl-cxx, so both are part of our interface.
+#
+import intf_libs += libopenssl-cxx%lib{openssl-cxx}
+import intf_libs += libboost-asio%lib{boost_asio}
+
+lib{openssl-cxx-asio}: {hxx ixx txx}{** -version} hxx{version} $intf_libs
+
+hxx{version}: in{version} $src_root/manifest
+
+# Build options.
+#
+cxx.poptions =+ "-I$out_root" "-I$src_root"
+
+# Export options.
+#
+lib{openssl-cxx-asio}:
+{
+  cxx.export.poptions = "-I$out_root" "-I$src_root"
+  cxx.export.libs = $intf_libs
+}
+
+# Install into the libopenssl-cxx/asio/ subdirectory of, say, /usr/include/
+# recreating subdirectories.
+#
+{hxx ixx txx}{*}:
+{
+  install         = include/libopenssl-cxx/asio/
+  install.subdirs = true
+}

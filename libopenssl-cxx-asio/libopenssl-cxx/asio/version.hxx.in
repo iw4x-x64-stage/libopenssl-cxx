@@ -1,0 +1,37 @@
+// Copyright (c) the IW4x authors (see the AUTHORS file).
+// SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+#pragma once
+
+// The numeric version format is AAAAABBBBBCCCCCDDDE where:
+//
+// AAAAA - major version number
+// BBBBB - minor version number
+// CCCCC - bugfix version number
+// DDD   - alpha / beta (DDD + 500) version number
+// E     - final (0) / snapshot (1)
+//
+// When DDDE is not 0, 1 is subtracted from AAAAABBBBBCCCCC. For example:
+//
+// Version      AAAAABBBBBCCCCCDDDE
+//
+// 0.1.0        0000000001000000000
+// 0.1.2        0000000001000020000
+// 1.2.3        0000100002000030000
+// 2.2.0-a.1    0000200001999990010
+// 3.0.0-b.2    0000299999999995020
+// 2.2.0-a.1.z  0000200001999990011
+//
+#define LIBOPENSSL_CXX_ASIO_VERSION       $libopenssl_cxx_asio.version.project_number$ULL
+#define LIBOPENSSL_CXX_ASIO_VERSION_STR   "$libopenssl_cxx_asio.version.project$"
+#define LIBOPENSSL_CXX_ASIO_VERSION_ID    "$libopenssl_cxx_asio.version.project_id$"
+#define LIBOPENSSL_CXX_ASIO_VERSION_FULL  "$libopenssl_cxx_asio.version$"
+
+#define LIBOPENSSL_CXX_ASIO_VERSION_MAJOR $libopenssl_cxx_asio.version.major$
+#define LIBOPENSSL_CXX_ASIO_VERSION_MINOR $libopenssl_cxx_asio.version.minor$
+#define LIBOPENSSL_CXX_ASIO_VERSION_PATCH $libopenssl_cxx_asio.version.patch$
+
+#define LIBOPENSSL_CXX_ASIO_PRE_RELEASE   $libopenssl_cxx_asio.version.pre_release$
+
+#define LIBOPENSSL_CXX_ASIO_SNAPSHOT_SN   $libopenssl_cxx_asio.version.snapshot_sn$ULL
+#define LIBOPENSSL_CXX_ASIO_SNAPSHOT_ID   "$libopenssl_cxx_asio.version.snapshot_id$"

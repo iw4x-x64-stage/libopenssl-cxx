@@ -1,0 +1,393 @@
+// Copyright (c) the IW4x authors (see the AUTHORS file).
+// SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+"\name=libopenssl-cxx-asio-manual"
+"\title=Manual"
+
+// NOTES
+//
+// - Maximum <pre> line is 70 characters.
+//
+
+"
+\h0#preface|Preface|
+
+This document describes \c{libopenssl-cxx-asio}, a C++ library that runs
+the TLS sessions of \c{libopenssl-cxx} over Boost.Asio streams. For the
+details of the library interface refer to the comments in its public
+header.
+
+We recommend reading the
+\l{https://iw4x.io/projects/libopenssl-cxx/doc/ libopenssl-cxx manual}
+first, its TLS chapter in particular, since this library builds on it and
+this document doesn't repeat what it says about contexts, sessions, and
+their failures.
+
+
+\h1#intro|Introduction|
+
+The \c{libopenssl-cxx} library does TLS with sessions that leave the I/O
+to the caller: a session takes the data received from the peer and leaves
+the data to send to the peer, and moving the data is up to us. The
+\c{libopenssl-cxx-asio} library does this moving for Boost.Asio. Its
+\c{openssl::tls_stream} takes a Boost.Asio stream, such as a TCP socket,
+and a session, and is a Boost.Asio stream itself. So it works wherever one
+does: with \c{asio::async_read()} and \c{asio::async_write()}, with
+coroutines and other completion tokens, and with Beast's HTTP.
+
+We begin with a tutorial introduction that builds a small program for
+fetching a web page over HTTPS. The remaining chapters then cover the
+details that the tutorial passes over. As mentioned in the preface, we
+assume familiarity with the TLS chapter of the \c{libopenssl-cxx} manual.
+
+
+\h#intro-setup|Project Setup|
+
+Our program is called \c{fetch}. Let's start by creating a new executable
+project for it (here we assume our current working directory is \c{/tmp}):
+
+\
+$ bdep new -l c++ -t exe fetch
+created new executable project fetch in /tmp/fetch/
+
+$ cd fetch
+\
+
+To use \c{libopenssl-cxx-asio} in our project, we first edit the
+\c{repositories.manifest} file found in the root directory of the project
+and add the \c{libopenssl-cxx} repository, which both libraries come from,
+as a prerequisite:
+
+\
+role: prerequisite
+location: https://github.com/iw4x-x64-stage/libopenssl-cxx.git#main
+\
+
+Next, we edit the \c{manifest} file (again, found in the root of our
+project) and specify the dependency on \c{libopenssl-cxx-asio}:
+
+\
+depends: libopenssl-cxx-asio ^0.1.0-a.0.1
+\
+
+\N|The \c{-a.0.1} part of the constraint lets it match the snapshots of
+\c{libopenssl-cxx-asio} that precede its \c{0.1.0} release, which are the
+only versions available until then. Once \c{0.1.0} is released, the
+constraint becomes \c{^0.1.0}.|
+
+Finally, we import the library in \c{fetch/buildfile}. Since the library's
+interface includes \c{libopenssl-cxx} and Boost.Asio, we get them as well
+and don't need to import them separately. We won't be writing tests in this
+tutorial, so we also remove \c{testscript} that came with the project,
+here and in the \c{fetch/} directory:
+
+\
+$ cat fetch/buildfile
+
+libs =
+import libs += libopenssl-cxx-asio%lib{openssl-cxx-asio}
+
+exe{fetch}: {hxx ixx txx cxx}{**} $libs
+
+cxx.poptions =+ \"-I$out_root\" \"-I$src_root\"
+\
+
+With the dependency in place, let's initialize our project in a build
+configuration. Our program verifies the servers' certificates with the
+system's certificate store, which only the system's OpenSSL knows where to
+find (see the TLS chapter of the \c{libopenssl-cxx} manual for details). So
+we configure \c{libcrypto} and \c{libssl} as system packages, which needs
+OpenSSL 3.0 or later:
+
+\
+$ bdep init -C @gcc cc config.cxx=g++ -- \\
+    '?sys:libcrypto' '?sys:libssl'
+initializing in project /tmp/fetch/
+created configuration @gcc /tmp/fetch-gcc/ 1 target
+    default,forwarded,auto-synchronized
+...
+synchronizing:
+  configure sys:libcrypto/4.0.3 (required by libopenssl-cxx)
+  configure sys:libssl/4.0.3 (required by libopenssl-cxx)
+  new libopenssl-cxx/0.1.0-a.0... (required by libopenssl-cxx-asio)
+  ...
+  new libboost-asio/1.91.0 (required by libopenssl-cxx-asio)
+  new libopenssl-cxx-asio/0.1.0-a.0... (required by fetch)
+  new fetch/0.1.0-a.0.19700101000000
+\
+
+We are now ready to write some code.
+
+
+\h#intro-fetch|Fetching a Page|
+
+Our program connects to the host that it is given, sends an HTTP request
+for the root page, and prints the response, which the server ends by
+closing the connection. Here it is in full:
+
+\
+$ cat fetch/fetch.cxx
+
+#include <print>
+#include <format>
+#include <string>
+#include <utility>
+#include <iostream>
+#include <exception>
+
+#include <boost/asio/read.hpp>
+#include <boost/asio/write.hpp>
+#include <boost/asio/buffer.hpp>
+#include <boost/asio/connect.hpp>
+#include <boost/asio/as_tuple.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/use_awaitable.hpp>
+
+#include <libopenssl-cxx/tls.hxx>
+#include <libopenssl-cxx/asio/tls-stream.hxx>
+
+using namespace std;
+
+namespace asio = boost::asio;
+
+using asio::ip::tcp;
+
+asio::awaitable<void>
+fetch (string host, const openssl::tls_context& ctx)
+{
+  auto ex (co_await asio::this_coro::executor);
+
+  tcp::resolver r (ex);
+  tcp::socket sock (ex);
+
+  co_await asio::async_connect (
+    sock,
+    co_await r.async_resolve (host, \"https\", asio::use_awaitable),
+    asio::use_awaitable);
+
+  openssl::tls_stream<tcp::socket> s (
+    move (sock),
+    openssl::tls_session (ctx, host));
+
+  co_await s.async_handshake (asio::use_awaitable);
+
+  const string req (format (\"GET / HTTP/1.1\\r\\n\"
+                            \"Host: {}\\r\\n\"
+                            \"Connection: close\\r\\n\"
+                            \"\\r\\n\",
+                            host));
+
+  co_await asio::async_write (s,
+                              asio::buffer (req),
+                              asio::use_awaitable);
+
+  string res;
+  auto [e, n] = co_await asio::async_read (
+    s,
+    asio::dynamic_buffer (res),
+    asio::as_tuple (asio::use_awaitable));
+
+  print (\"{}\", res);
+
+  if (e != asio::error::eof)
+    throw boost::system::system_error (e);
+
+  co_await s.async_shutdown (asio::use_awaitable);
+}
+
+int
+main (int argc, char* argv[])
+{
+  if (argc != 2)
+  {
+    println (cerr, \"usage: fetch <host>\");
+    return 1;
+  }
+
+  openssl::tls_context ctx (openssl::tls_role::client);
+  ctx.use_default_trust ();
+
+  asio::io_context ioc;
+
+  asio::co_spawn (ioc, fetch (argv[1], ctx), [] (exception_ptr e)
+  {
+    if (e)
+      rethrow_exception (e);
+  });
+
+  try
+  {
+    ioc.run ();
+  }
+  catch (const boost::system::system_error& e)
+  {
+    println (cerr, \"error: {}\", e.code ().message ());
+    return 1;
+  }
+}
+\
+
+The context and the session are the ones from \c{libopenssl-cxx}: a client
+context that trusts the system's certificate store and, for each
+connection, a session that sends the host to the server and verifies that
+the server's certificate is for it. What this library adds is the stream,
+\c{openssl::tls_stream}, declared in
+\c{<libopenssl-cxx/asio/tls-stream.hxx>}, which takes over the connected
+socket and the session.
+
+The stream's operations are Boost.Asio operations, so they take any
+completion token. Here we use coroutines, with \c{use_awaitable}, which
+throws \c{boost::system::system_error} if an operation fails. Once the
+handshake is complete, the stream reads and writes the data in the clear,
+so we send the request with \c{asio::async_write()} and read the response
+with \c{asio::async_read()}, as we would with the socket itself.
+
+Reading until the connection ends is how HTTP/1.1 ends a response with
+\c{Connection: close}, so we read until the read fails. The stream reports
+the end of the data with \c{asio::error::eof}, as a socket does, once the
+server closes the connection with TLS, which is when we have the whole
+response. Any other failure, however, means that we don't, so we use
+\c{as_tuple} to look at the error ourselves, print what we got either way,
+and throw for anything but the end of the data. Finally, we close our side
+of the connection with TLS as well.
+
+Let's build our program and fetch a page:
+
+\
+$ b
+...
+c++ fetch/cxx{fetch} -> ../fetch-gcc/fetch/fetch/obje{fetch}
+...
+ld ../fetch-gcc/fetch/fetch/exe{fetch}
+ln ../fetch-gcc/fetch/fetch/exe{fetch} -> fetch/
+
+$ fetch/fetch example.org | head -n 5
+HTTP/1.1 200 OK
+Date: Thu, 03 Dec 2026 15:53:33 GMT
+Content-Type: text/html; charset=utf-8
+Transfer-Encoding: chunked
+Connection: close
+\
+
+Now let's try a few hosts that the \l{https://badssl.com badssl.com} project
+runs for testing TLS clients, whose certificates are for another host, have
+expired, and come from a certificate authority that nobody trusts:
+
+\
+$ fetch/fetch wrong.host.badssl.com
+error: hostname mismatch
+
+$ fetch/fetch expired.badssl.com
+error: certificate has expired
+
+$ fetch/fetch untrusted-root.badssl.com
+error: self-signed certificate in certificate chain
+\
+
+In each case the handshake fails since the certificate fails verification,
+and the error, in \c{openssl::verify_category()}, says why. Note that
+\c{libopenssl-cxx} reports the errors in \c{std::error_code}, while
+Boost.Asio reports them in \c{boost::system::error_code}, which holds the
+original code, so its message is OpenSSL's.
+
+Finally, let's fetch a page from a server that doesn't close the connection
+with TLS:
+
+\
+$ fetch/fetch www.google.com | head -n 1
+HTTP/1.1 200 OK
+error: unexpected eof while reading
+\
+
+The server sent the whole response and then closed the TCP connection
+without closing the TLS connection first, which many servers do. For us
+this looks exactly like someone cutting the response short, so the read
+fails with \c{openssl::tls_truncated()} and our program reports the
+failure, even though the response is complete. A program that knows where
+the response ends, from its \c{Content-Length} or its chunked encoding, may
+instead treat this failure as the end of the connection once it has the
+whole response. This is what an HTTP library, such as Beast, does for us
+(see \l{#beast Beast} for details).
+
+
+\h1#operations|Operations|
+
+The stream has four operations: \c{async_handshake()},
+\c{async_read_some()}, \c{async_write_some()}, and \c{async_shutdown()}.
+Each runs the matching session operation until it completes, sending the
+session's output to the next layer and reading the peer's data from it as
+the session needs. This makes for a few differences from the operations of
+a socket.
+
+First, any operation may read as well as write, even a write, since, for
+example, the peer may update its keys at any time. So the stream doesn't
+support the full-duplex use of a socket, such as a read in one coroutine
+while another writes: at most one operation may be outstanding at a time,
+which is a contract that the stream checks. The protocols that take turns
+between the requests and the responses, such as HTTP/1.1, never need more.
+
+Second, a write completes once the data is sent to the next layer in TLS
+records, which may take several of the next layer's writes, and it takes
+up to 64KiB at a time. A read, on the other hand, may complete without any
+I/O, since the peer's data that the session already has may satisfy it. As
+with other Boost.Asio operations, the handler then still runs through its
+executor and never inside the function that started the operation.
+
+Third, a read and a write use the first non-empty buffer of their buffer
+sequence, as the socket operations do, and complete with zero bytes right
+away if all of the buffers are empty.
+
+Finally, an operation that fails, including one that is canceled, leaves
+the connection in an unknown state, since some of the TLS records may be
+written or read only in part. After that the stream can only be destroyed.
+Until then the stream must stay alive and in place while an operation is
+outstanding, since the operation refers to it.
+
+
+\h1#beast|Beast|
+
+Beast's HTTP works with any Boost.Asio stream, so it works with
+\c{openssl::tls_stream} as well. The stream also gives access to its next
+layer with \c{next_layer()}, which Beast uses to find the lowest layer of a
+stack of streams. So with \c{beast::tcp_stream} as the next layer, we get
+Beast's timeouts:
+
+\
+openssl::tls_stream<beast::tcp_stream> s (
+  beast::tcp_stream (move (sock)),
+  openssl::tls_session (ctx, host));
+
+beast::get_lowest_layer (s).expires_after (chrono::seconds (30));
+co_await s.async_handshake (asio::use_awaitable);
+\
+
+Beast reads an HTTP message until its end, which the message's headers say,
+so it doesn't need the end of the connection and never sees a server close
+the TCP connection early (see \l{#intro-fetch Fetching a Page} for
+details). Note also that Beast's \c{ssl_stream} has an \c{async_handshake()}
+that takes the side of the connection, while here the session's context
+says it.
+
+
+\h1#errors|Errors|
+
+An operation completes with the next layer's error if the next layer fails,
+for example, \c{asio::error::connection_reset}. Otherwise it completes with
+the session's error if the connection fails, which is in
+\c{openssl::verify_category()} if the peer's certificate failed
+verification and in \c{openssl::category()} otherwise, the same as with
+\c{libopenssl-cxx}. A read completes with \c{asio::error::eof} once the
+peer closes the connection with TLS.
+
+The error that the handler receives is \c{boost::system::error_code}, which
+holds the original \c{std::error_code} and compares equal to it. So, for
+example, a program that knows where the peer's data ends may check for a
+truncated connection with \c{e\ ==\ openssl::tls_truncated()}.
+
+Note that the stream itself throws nothing other than the exceptions of
+\c{libopenssl-cxx}'s sessions, such as \c{std::bad_alloc}, and those of the
+next layer and of Boost.Asio. Everything that the peer and the transport do
+is an error in the operation's completion.
+"

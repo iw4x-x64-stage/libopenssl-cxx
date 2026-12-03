@@ -2,15 +2,18 @@
 
 The `libopenssl-cxx` project is a C++ interface to OpenSSL.
 
-The repository holds one package:
+The repository holds two packages:
 
-* [`libopenssl-cxx`](libopenssl-cxx/README.md): the cryptography and TLS library.
+* [`libopenssl-cxx`](libopenssl-cxx/README.md): the cryptography and TLS
+  library.
+* [`libopenssl-cxx-asio`](libopenssl-cxx-asio/README.md): the TLS streams on
+  Boost.Asio.
 
 Documentation: https://iw4x.io/projects/libopenssl-cxx/doc/
 
 ## Usage
 
-See the package `README.md` file listed above.
+See the package `README.md` files listed above.
 
 ## Development
 
