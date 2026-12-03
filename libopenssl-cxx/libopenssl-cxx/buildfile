@@ -1,0 +1,60 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+intf_libs = # Interface dependencies.
+impl_libs = # Implementation dependencies.
+
+# The public headers include OpenSSL's type declarations, since the native
+# handles of our objects are pointers to OpenSSL's types.
+#
+import intf_libs += libcrypto%lib{crypto}
+
+lib{openssl-cxx}: {hxx ixx txx cxx}{** -version} hxx{version} $impl_libs $intf_libs
+
+hxx{version}: in{version} $src_root/manifest
+
+# Build options.
+#
+cxx.poptions =+ "-I$out_root" "-I$src_root"
+
+obja{*}: cxx.poptions += -DLIBOPENSSL_CXX_STATIC_BUILD
+objs{*}: cxx.poptions += -DLIBOPENSSL_CXX_SHARED_BUILD
+
+# Only use the OpenSSL interface that 3.0 has and hasn't deprecated, so that
+# we build against any OpenSSL version since 3.0.
+#
+cxx.poptions += -DOPENSSL_API_COMPAT=30000 -DOPENSSL_NO_DEPRECATED
+
+# Export options.
+#
+lib{openssl-cxx}:
+{
+  cxx.export.poptions = "-I$out_root" "-I$src_root"
+  cxx.export.libs = $intf_libs
+}
+
+liba{openssl-cxx}: cxx.export.poptions += -DLIBOPENSSL_CXX_STATIC
+libs{openssl-cxx}: cxx.export.poptions += -DLIBOPENSSL_CXX_SHARED
+
+# For pre-releases use the complete version to make sure they cannot
+# be used in place of another pre-release or the final version. See
+# the version module for details on the version.* variable values.
+#
+if $version.pre_release
+  lib{openssl-cxx}: bin.lib.version = "-$version.project_id"
+else
+  lib{openssl-cxx}: bin.lib.version = "-$version.major.$version.minor"
+
+# Install into the libopenssl-cxx/ subdirectory of, say, /usr/include/
+# recreating subdirectories.
+#
+{hxx ixx txx}{*}:
+{
+  install         = include/libopenssl-cxx/
+  install.subdirs = true
+}
+
+# Don't install the utility header since it's an implementation detail that
+# no public header includes.
+#
+hxx{utility}@./: install = false

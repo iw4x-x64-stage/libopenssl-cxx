@@ -1,25 +1,16 @@
-# libopenssl-cxx - OpenSSL cryptography for IW4x projects.
+# libopenssl-cxx - OpenSSL for IW4x projects.
 
-The `libopenssl-cxx` library is a C++ interface to the cryptography of
-OpenSSL's `libcrypto`. It holds each OpenSSL object in a C++ object that
-frees it, fetches the algorithms by name from the OpenSSL providers, and
-reports every OpenSSL failure as a C++ exception, leaving the thread's error
-queue empty.
+The `libopenssl-cxx` project is a C++ interface to OpenSSL.
+
+The repository holds one package:
+
+* [`libopenssl-cxx`](libopenssl-cxx/README.md): the cryptography library.
+
+Documentation: https://iw4x.io/projects/libopenssl-cxx/doc/
 
 ## Usage
 
-To start using `libopenssl-cxx` in your project, add the following `depends`
-value to your `manifest`, adjusting the version constraint as appropriate:
-
-```
-depends: libopenssl-cxx ^0.1.0
-```
-
-Then import the library in your `buildfile`:
-
-```
-import libs = libopenssl-cxx%lib{openssl-cxx}
-```
+See the package `README.md` file listed above.
 
 ## Development
 
