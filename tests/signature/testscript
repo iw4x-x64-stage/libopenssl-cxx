@@ -1,0 +1,216 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The Ed25519 test vectors come from the first two tests in RFC 8032 (7.1),
+# and the RSA key was generated with the openssl genpkey command for these
+# tests, with the expected signature from the openssl dgst command. The
+# ECDSA and PSS signatures are randomized, so for those the tests rely on
+# the driver, which checks that every signature verifies.
+
+# RSA and P-256 key pairs as well as the P-256 public key.
+#
++cat <<EOI >=rsa.pem
+-----BEGIN PRIVATE KEY-----
+MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCV6lcw9KerC1JP
+IVhfSVuo5QxuZtT8vNJGu2LML4VBdmUHjd2JGYNGv0Amxe4qSC/DSAAaF2GltS2E
+ioDZRGVz9z0be4bqbQJn6pimm6MFfW9ToC4VpDISvM7JibJ+kGlfcat1wvWwRKD/
+goFh9Kopx6eUSLJqet9dOH5GhHFGONaNBXv+F4/XV/RnLgjJqwzvI5BLnvvogKmq
+CUrY1Fd511xP7VVjJZR4S9sHTpqD8TaTSSenthJl7M/zh518fEyyRt05yorbq+YS
+TiuxfAgcMphkDt6SpXs6s1FwAetDAJoTLve93I1mPjZq6Ca2jq7yzBGkodSC4W5T
+9ZePyGzpAgMBAAECggEAFHiEYW32+zc3jRCblZ9Zwc1NDkJCcSSDfh8WVZVjl9XH
+4+kuSAtQzrdM1j6Oz/09cGgDg4yPy+Xaik+zWnepdtVa5cbPXHF4M6JoJ8/2ycgg
+DIZB5LigEcjwX7rKwdeMW/kUlacCj4g/h8RVUH/tQHk/29K1ci7HE16kd5KcOR9S
+NYZh1CWRrUjjGfs2lve5Y/8Va5nwIuw34GmL+ouK4VsEMwcaJw3OEd+SqAMzKPUQ
+tqBJdiZ2LJ1AocQuuRElEavMw1aB66KEI0a1bTXyPXCzamMC2uVb489LRfwmjYGZ
+3Vaguazu3cov3EAwPAneRqt1zr56kxc8G1y6jFMgZQKBgQDNN8pnQRXw5ziiVqkj
+Byi5corYoCJ0+OFbUwmiWHGElSm9Bx0CJmuQ2RPFcoEd9lK9kPB4mEZDLk4yRio9
+PS/tp9knuB2M8x441U/kfqma1rTtO11+DAG0iSpAQxsDyNX2TMiqpG8dDnp2rzvP
+e363VBlxucuAsNjUompxhc2AbwKBgQC7Azo9xgjdBLPy+umE3T9KbSn/id0Nl03B
+JgMbwTGNGKFy1B55G5n4pW/aF2yerSMSzoo6VUR9Zn5XN/9VDhH7PN2a+/1XGXya
+6EsuV3wi+ByjqVpZWS2F1m6/JwaHFTz+mj7hKHv77A85GSEgnUQFrc8/BWeNwtID
+b1L3x9nkJwKBgHUKKZyD6UCQjqM/a403qwlBA2ESyzQNMXHFRQxbBrsH21sccHXm
+dZiRxY3phSwSbRQCUrNknUX5Zc2UaMiuWeRfwyC9B9V4XrcpKTx25MITS/K01dhq
+fpp5VCh8XS7mXuju189CosBenoeL3z+w/g8OnshWn3KQ6ckzrCN8nTxvAoGAYPsB
+fvttqUBBGWZpJw+dPLlzqCMUUXH/ToSp5ADB84usXeIGk4Nuy3TvlkfDel4K7DvT
+jwCc7fLy3cQaUz9ir8kWmsLG1B5Rcfu40SVpKLFGGNFAG0mVw+w5rkNMrUykPtw6
+c4UNFs2J73BKr6Een1tNOD9TPj6jrkhS3E/1fM0CgYBHsGlFg9FsmPjEV81ksrNw
+E/5qr9SJOi+YulnczJYcQusumMNRobQuJa2xzj05PO7AXVPZv/UT2LsIPGi0QosA
+TwLbkbFTFSr93ORykeBCBhn7X9/D7tDKipK8OoY7Ikzx1V/bQfY8KbePLsy9pFIB
+kgb39L1QGrKzOGxApn8vuA==
+-----END PRIVATE KEY-----
+EOI
++cat <<EOI >=ec.pem
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgcHmlW4PXfdoHVqWW
+PzEcuIWAwVNjqlg8qhT+do+Rh9ahRANCAAQanWrf7ArTw/vtgj5bYsahbuK0NydV
+496vKxXigeZqLOdFnEah9Wcyc/UqEM4vn4voVrFaWtlTPSsOWWZC1GkV
+-----END PRIVATE KEY-----
+EOI
++cat <<EOI >=ec-public.pem
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGp1q3+wK08P77YI+W2LGoW7itDcn
+VePerysV4oHmaiznRZxGofVnMnP1KhDOL5+L6FaxWlrZUz0rDllmQtRpFQ==
+-----END PUBLIC KEY-----
+EOI
+
+w = $~
+
+: ed25519
+: Test Ed25519, which signs the data itself
+:
+{{
+  : empty
+  :
+  $* --raw-private ED25519 sign \
+     9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60 \
+     <:'' >>EOO
+  e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155
+  5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b
+  EOO
+
+  : byte
+  :
+  $* --raw-private ED25519 sign \
+     4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb \
+     <:'r' >>EOO
+  92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da
+  085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00
+  EOO
+
+  : streaming
+  : Test that signing in parts needs a digest, which Ed25519 doesn't take
+  :
+  $* --raw-private ED25519 --digest SHA2-256 --chunk 1 sign \
+     9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60 \
+     <:'' 2>>~/EOE/ != 0
+  /error: unable to initialize ED25519 signing: .+/
+  EOE
+}}
+
+: rsa
+: Test RSA
+:
+{{
+  : pkcs1
+  :
+  $* --digest SHA2-256 sign $w/rsa.pem <:'abc' >>EOO
+  57f125115f6389be6b26fe6791b061f4d7a51bda8c1fcab9a6491eb239a7fd99
+  5738a92e5f0675cc7af01216bf61ec8f5f5a31129978d179c1d8d249f8e13f88
+  80c9d25e70f59936006ea52d1f64f480291cdb446f8e46bd06923602b3425a55
+  18230f26daa5069b8d810e71d5b1e8df17adc63eaff34fc919437582b9a986d7
+  a1fd24dc2079e5ee1a60e2853386b8e7cdd017690ca4c9dc1afbf04487c8c578
+  f43068883bdb424698d9323427901a6f95e38caeb4f9d900b787b938ad288b01
+  bbbf3ef08e996a696d477f713adfffc3f16cf2d69e302bbda485d84cabc467b0
+  b28baeae3e202284ff815250c8fc886b6f1fcd17b5c0a7704f63d96a10cbc0ce
+  EOO
+
+  : default-digest
+  : Test that the default digest is SHA2-256
+  :
+  $* sign $w/rsa.pem <:'abc' >>EOO
+  57f125115f6389be6b26fe6791b061f4d7a51bda8c1fcab9a6491eb239a7fd99
+  5738a92e5f0675cc7af01216bf61ec8f5f5a31129978d179c1d8d249f8e13f88
+  80c9d25e70f59936006ea52d1f64f480291cdb446f8e46bd06923602b3425a55
+  18230f26daa5069b8d810e71d5b1e8df17adc63eaff34fc919437582b9a986d7
+  a1fd24dc2079e5ee1a60e2853386b8e7cdd017690ca4c9dc1afbf04487c8c578
+  f43068883bdb424698d9323427901a6f95e38caeb4f9d900b787b938ad288b01
+  bbbf3ef08e996a696d477f713adfffc3f16cf2d69e302bbda485d84cabc467b0
+  b28baeae3e202284ff815250c8fc886b6f1fcd17b5c0a7704f63d96a10cbc0ce
+  EOO
+
+  : chunk
+  :
+  $* --digest SHA2-256 --chunk 1 sign $w/rsa.pem <:'abc' >>EOO
+  57f125115f6389be6b26fe6791b061f4d7a51bda8c1fcab9a6491eb239a7fd99
+  5738a92e5f0675cc7af01216bf61ec8f5f5a31129978d179c1d8d249f8e13f88
+  80c9d25e70f59936006ea52d1f64f480291cdb446f8e46bd06923602b3425a55
+  18230f26daa5069b8d810e71d5b1e8df17adc63eaff34fc919437582b9a986d7
+  a1fd24dc2079e5ee1a60e2853386b8e7cdd017690ca4c9dc1afbf04487c8c578
+  f43068883bdb424698d9323427901a6f95e38caeb4f9d900b787b938ad288b01
+  bbbf3ef08e996a696d477f713adfffc3f16cf2d69e302bbda485d84cabc467b0
+  b28baeae3e202284ff815250c8fc886b6f1fcd17b5c0a7704f63d96a10cbc0ce
+  EOO
+
+  : pss
+  :
+  $* --digest SHA2-256 --pss sign $w/rsa.pem <:'abc' >>~/EOO/
+  /[0-9a-f]{64}/{8}
+  EOO
+}}
+
+: ecdsa
+: Test ECDSA
+:
+{{
+  # The signature of 'abc' that OpenSSL made with the P-256 key.
+  #
+  s = 30450220129705ff0dd54ea57f89ed08d3ab3a34772ed43e31d2c145f6c0c993
+  s = "$s"a482559f02210091ce83a41cd29b44ef71c6eadc43f944fff6b3e29b2b274098
+  s = "$s"30edd0852e8899
+
+  : sign
+  :
+  $* --digest SHA2-256 sign $w/ec.pem <:'abc' >>~/EOO/
+  /[0-9a-f]{2,64}/{2,3}
+  EOO
+
+  : chunk
+  :
+  $* --digest SHA2-384 --chunk 7 sign $w/ec.pem <<<$w/rsa.pem >>~/EOO/
+  /[0-9a-f]{2,64}/{2,3}
+  EOO
+
+  : verify
+  :
+  $* --public --digest SHA2-256 verify $w/ec-public.pem $s <:'abc' >'true'
+
+  : mismatch
+  : Test the signature with other data
+  :
+  $* --public --digest SHA2-256 verify $w/ec-public.pem $s <:'abd' >'false'
+
+  : malformed
+  : Test a signature that is not even DER
+  :
+  $* --public --digest SHA2-256 verify $w/ec-public.pem 3006 <:'abc' >'false'
+}}
+
+: format
+: Test the ECDSA signature format conversions
+:
+{{
+  : raw
+  :
+  $* raw 3006020101020102 32 >>EOO
+  0000000000000000000000000000000000000000000000000000000000000001
+  0000000000000000000000000000000000000000000000000000000000000002
+  EOO
+
+  : der
+  : Test a number whose high bit is set, which DER prefixes with zero
+  :
+  $* der 8000000000000000000000000000000000000000000000000000000000000001\
+0000000000000000000000000000000000000000000000000000000000000002 >>EOO
+  3026022100800000000000000000000000000000000000000000000000000000
+  0000000001020102
+  EOO
+
+  : long
+  : Test a number longer than the raw form allows
+  :
+  $* raw 300702020100020102 1 2>>EOE != 0
+  error: ECDSA signature integer longer than 1 bytes
+  EOE
+
+  : trailing
+  :
+  $* raw 300602010102010200 32 2>>EOE != 0
+  error: invalid DER ECDSA signature
+  EOE
+
+  : odd
+  :
+  $* der 010203 2>>EOE != 0
+  error: raw ECDSA signature of 3 bytes
+  EOE
+}}
