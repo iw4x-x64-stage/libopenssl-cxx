@@ -1,0 +1,21 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+: equal
+: Test the constant-time comparison
+:
+{{
+  $* equal abc abc >'true'  : same
+  $* equal abc abd >'false' : last
+  $* equal abc xbc >'false' : first
+  $* equal abc ab  >'false' : size
+  $* equal ''  ''  >'true'  : empty
+}}
+
+: cleanse
+: Test wiping memory
+:
+{{
+  $* cleanse secret >'6' : secret
+  $* cleanse ''     >'0' : empty
+}}
