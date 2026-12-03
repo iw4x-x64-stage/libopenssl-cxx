@@ -1,0 +1,129 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The test vectors come from RFC 4231 (HMAC), RFC 4493 (CMAC), RFC 8439
+# (Poly1305), and the SipHash reference implementation. The expected code
+# of the larger file comes from the openssl mac command.
+
+# Text whose 1kb paragraph repeats in the larger file.
+#
++cat <<EOI >=1kb
+A message digest maps data of any size to a short value of a fixed size,
+such that it is infeasible to find data with a given digest, or two sets
+of data with the same one. So the digest stands in for the data wherever
+the data itself is too large to keep or to compare: a signature covers
+the digest of a document, a package index lists the digest of each file
+that it describes, and a version control system names each object that
+it stores by its digest. The SHA-2 functions process the data in blocks
+of 64 or 128 bytes, padding the last block with a single one bit, zero
+bits, and the size of the data, and they carry a state of eight words
+from block to block. The SHA-3 functions instead absorb the data into a
+sponge of 1600 bits and squeeze the digest out of it, which is how the
+SHAKE functions can produce as much output as the caller asks for.
+Either way the digest only depends on the data, so the same data always
+has the same digest, whatever the parts it is split into on its way to
+the function, and the smallest change to the data changes about half of
+the bits of the digest.
+EOI
++cat 1kb 1kb 1kb 1kb 1kb 1kb 1kb 1kb >=8kb
++cat 8kb 8kb 8kb 8kb 8kb 8kb 8kb 8kb >=64kb
+
+w = $~
+
+: hmac
+: Test HMAC
+:
+{{
+  k = 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+
+  : sha256
+  :
+  $* --digest SHA2-256 HMAC $k <:'Hi There' >>EOO
+  b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7
+  EOO
+
+  : short-key
+  :
+  $* --digest SHA2-256 HMAC 4a656665 <:'what do ya want for nothing?' >>EOO
+  5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
+  EOO
+
+  : sha512
+  :
+  $* --digest SHA2-512 HMAC $k <:'Hi There' >>EOO
+  87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cde
+  daa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854
+  EOO
+}}
+
+: cmac
+: Test CMAC
+:
+{{
+  k = 2b7e151628aed2a6abf7158809cf4f3c
+
+  : empty
+  :
+  $* --cipher AES-128-CBC CMAC $k <:'' >'bb1d6929e95937287fa37d129b756746'
+
+  : block
+  :
+  $* --hex --cipher AES-128-CBC CMAC $k <'6bc1bee22e409f96e93d7e117393172a' \
+     >'070a16b46b4d4144f79bdd9dd04a287c'
+}}
+
+: poly1305
+: Test Poly1305, whose key is only used once
+:
+{{
+  k = 85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b
+
+  : rfc
+  :
+  $* --no-reset Poly1305 $k <:'Cryptographic Forum Research Group' >>EOO
+  a8061dc1305136c6c22b8baf0c0127a9
+  EOO
+
+  : reset
+  : Test that the context refuses to reuse the key
+  :
+  $* Poly1305 $k <:'Cryptographic Forum Research Group' 2>>~/EOE/ != 0
+  /error: unable to reinitialize MAC POLY1305: .+/
+  EOE
+}}
+
+: siphash
+: Test SipHash, which is built on no other algorithm
+:
+{{
+  k = 000102030405060708090a0b0c0d0e0f
+
+  $* SipHash $k <:'' >'a3817f04ba25a8e66df67214c7550293' : empty
+
+  : data
+  :
+  $* --hex SipHash $k <'000102030405060708090a0b0c0d0e' >>EOO
+  5493e99933b0a8117e08ec0f97cfc3d9
+  EOO
+}}
+
+: chunk
+: Test the larger file in parts of various sizes, which must all give the
+: same code
+:
+{{
+  k = 000102030405060708090a0b0c0d0e0f
+  m = bff5e6f5cf94cf906e93e2b3905bfa95b1e98fa1c935ace5083121c9cf26bc71
+
+  $* --chunk 1     --digest SHA2-256 HMAC $k <<<$w/64kb >"$m" : byte
+  $* --chunk 63    --digest SHA2-256 HMAC $k <<<$w/64kb >"$m" : odd
+  $* --chunk 4096  --digest SHA2-256 HMAC $k <<<$w/64kb >"$m" : page
+  $* --chunk 65536 --digest SHA2-256 HMAC $k <<<$w/64kb >"$m" : all
+}}
+
+: unknown
+: Test an algorithm that no provider implements
+:
+$* XMAC 00 <:'' 2>>EOE != 0
+error: unable to fetch MAC XMAC: unsupported
+EOE

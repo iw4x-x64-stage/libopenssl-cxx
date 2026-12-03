@@ -69,4 +69,12 @@ namespace openssl
   };
 
   using cipher_ctx = std::unique_ptr<EVP_CIPHER_CTX, cipher_ctx_deleter>;
+
+  struct mac_ctx_deleter
+  {
+    void
+    operator() (EVP_MAC_CTX* c) const noexcept {EVP_MAC_CTX_free (c);}
+  };
+
+  using mac_ctx = std::unique_ptr<EVP_MAC_CTX, mac_ctx_deleter>;
 }
