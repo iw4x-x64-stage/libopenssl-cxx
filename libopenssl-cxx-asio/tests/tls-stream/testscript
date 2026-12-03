@@ -1,8 +1,8 @@
 # Copyright (c) the IW4x authors (see the AUTHORS file).
 # SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
 
-# The certificates and keys are the libopenssl-cxx TLS tests' (see its
-# tests/tls/testscript for details).
+# The certificates and keys come from libopenssl-cxx's TLS tests (see
+# libopenssl-cxx/tests/tls/testscript for details).
 
 # Test CA.
 #
@@ -63,7 +63,7 @@ $c <:'' >'shutdown: complete'
 
 : large
 :
-: Test the data that takes many records and many reads and writes.
+: Test data that takes many records and many reads and writes.
 :
 $* --repeat 100000 $w/ca.pem $w/server.pem $w/server-key.pem <'hello' >>EOO
 echo: 600000 bytes

@@ -157,9 +157,9 @@ namespace openssl
     enum class step
     {
       start,    // Started, awaiting nothing.
-      written,  // The session's output is written to the next layer.
-      received, // The peer's data is read from the next layer.
-      posted    // The handler is called through its executor.
+      written,  // Awaiting the write of the session's output.
+      received, // Awaiting the read of the peer's data.
+      posted    // Awaiting the posted completion.
     };
 
     tls_stream& stream_;
@@ -186,7 +186,7 @@ namespace openssl
   auto tls_stream<S>::
   async_read_some (const B& b, T&& t)
   {
-    // As other Boost.Asio streams, read into the first buffer that is not
+    // As other Boost.Asio streams do, read into the first buffer that is not
     // empty.
     //
     boost::asio::mutable_buffer m;

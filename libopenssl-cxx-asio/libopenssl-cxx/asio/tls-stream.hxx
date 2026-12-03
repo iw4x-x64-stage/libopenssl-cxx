@@ -21,8 +21,8 @@
 //
 namespace openssl
 {
-  // Boost.Asio stream of bytes, such as a TCP socket. Beast's tcp_stream is
-  // one as well.
+  // Boost.Asio stream with asynchronous reads and writes, such as a TCP
+  // socket. Beast's tcp_stream is one as well.
   //
   template <typename S>
   concept async_stream =
@@ -44,7 +44,8 @@ namespace openssl
   template <typename B>
   concept const_buffers = boost::asio::is_const_buffer_sequence<B>::value;
 
-  // Operation on a session, such as a read, that returns its result.
+  // Session operation, such as tls_session::read(), that returns its
+  // result.
   //
   template <typename O>
   concept tls_operation =
@@ -58,9 +59,9 @@ namespace openssl
   using tls_transfer_signature = void (boost::system::error_code,
                                        std::size_t);
 
-  // TLS session over the next layer stream, which is a stream itself. So it
-  // works wherever a Boost.Asio stream does, for example, with Beast's HTTP
-  // and with boost::asio::async_read(). For example:
+  // Stream that runs a TLS session over another stream, the next layer.
+  // Since it is a Boost.Asio stream as well, it works with Beast's HTTP and
+  // with boost::asio::async_read(), for instance:
   //
   // tls_stream<tcp::socket> s (move (sock), tls_session (ctx, host));
   //
@@ -69,22 +70,22 @@ namespace openssl
   // ...
   // co_await s.async_shutdown (use_awaitable);
   //
-  // Each operation runs the session (see tls_session for details) until it
-  // completes, sending the session's output to the next layer and reading
-  // the peer's data from it as the session needs. So any operation may read
-  // as well as write, which is why at most one operation may be
-  // outstanding at a time. A read that the peer's data satisfies, without
-  // any I/O, still completes through the handler's executor, as Boost.Asio
-  // operations do.
+  // Each operation runs the matching session operation (see tls_session for
+  // details) until it completes, sending the session's output to the next
+  // layer and reading the peer's data from it as the session needs. So any
+  // operation may read as well as write, which is why at most one operation
+  // may be outstanding at a time. An operation that needs no I/O, such as a
+  // read of data that the session already has, still completes through the
+  // handler's executor, as other Boost.Asio operations do.
   //
   // An operation completes with the next layer's error if the next layer
   // fails, and with the session's error if the connection fails (see
   // tls_session for details, the error categories included). A read
   // completes with boost::asio::error::eof once the peer closes the
   // connection with TLS, which is what Beast expects at the end of the
-  // data. Note that the next layer's end of the data before that is a
-  // failure of the connection, since it may mean that someone cut the data
-  // short (see tls_truncated() for details).
+  // data. Note that if the next layer's data ends first, the connection
+  // fails, since someone may have cut the data short (see tls_truncated()
+  // for details).
   //
   // After a failed operation, including a canceled one, the stream can only
   // be destroyed. The stream must stay alive and in place until its
@@ -124,9 +125,9 @@ namespace openssl
     auto
     async_handshake (T&& = T ());
 
-    // Read some of the peer's data into the buffers and complete with the
-    // number of bytes read. Complete with zero bytes right away if the
-    // buffers are empty.
+    // Read some of the peer's data into the first non-empty buffer and
+    // complete with the number of bytes read. Complete with zero bytes,
+    // without any I/O, if all of the buffers are empty.
     //
     template <mutable_buffers B,
               boost::asio::completion_token_for<tls_transfer_signature> T =
@@ -134,9 +135,10 @@ namespace openssl
     auto
     async_read_some (const B&, T&& = T ());
 
-    // Write some of the data from the buffers and complete with the number
-    // of bytes written once they are sent to the next layer. Complete with
-    // zero bytes right away if the buffers are empty.
+    // Write up to 64KiB of the data in the first non-empty buffer and
+    // complete with the number of bytes written once their records are
+    // written to the next layer. Complete with zero bytes, without any I/O,
+    // if all of the buffers are empty.
     //
     template <const_buffers B,
               boost::asio::completion_token_for<tls_transfer_signature> T =
@@ -165,8 +167,9 @@ namespace openssl
     //
     static constexpr std::size_t max_write = 65536;
 
-    // Size of the buffer that we read the peer's data into, which is the
-    // largest TLS record's data.
+    // Size of the buffer for the next layer's reads. A TLS record holds at
+    // most 16KiB of data plus some overhead, so the largest records take two
+    // reads.
     //
     static constexpr std::size_t input_size = 16384;
 
