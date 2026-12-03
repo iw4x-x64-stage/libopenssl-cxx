@@ -121,6 +121,10 @@ namespace openssl
   // blocks (see update_bound() for the limit). Once finished, the context
   // can only be reset.
   //
+  // The data can also be transformed in place, which saves a copy when the
+  // input is not needed afterwards (see update_in_place() for the
+  // conditions).
+  //
   // An authenticated mode (see cipher_algorithm::aead()) also takes the
   // associated data, which it authenticates without encrypting, and then
   // produces the tag when encrypting and verifies it when decrypting. We
@@ -187,15 +191,30 @@ namespace openssl
 
     // Encrypt or decrypt the next part of the data from the input into the
     // output, which must have at least update_bound() bytes for the input
-    // size, and return the number of bytes written.
+    // size and must not overlap the input, and return the number of bytes
+    // written.
     //
     std::size_t
     update (std::string_view in, std::span<char> out);
 
+    // Transform the next part of the data in place, writing the output over
+    // the input from its beginning, and return the number of bytes written,
+    // which never exceeds the input size.
+    //
+    // Note that OpenSSL only transforms in place if the context holds none
+    // of the earlier input back. So with a block mode every earlier part
+    // must be a whole number of blocks. Decryption with padding holds back
+    // the last block in case it is the padded one, so it can only be in
+    // place in a single call, which writes all but the last block (finish()
+    // writes the rest).
+    //
+    std::size_t
+    update_in_place (std::span<char>);
+
     // Finish the operation, writing the rest of the output, and return the
-    // number of bytes written. The output must have room for the
-    // algorithm's block size. When decrypting with an authenticated mode,
-    // the tag must be set before (see set_tag()).
+    // number of bytes written. The output must have room for finish_bound()
+    // bytes. When decrypting with an authenticated mode, the tag must be set
+    // before (see set_tag()).
     //
     // Throw invalid_data if the decrypted data turns out to be invalid,
     // which is the case if the tag doesn't match, if the padding is not
@@ -208,6 +227,13 @@ namespace openssl
     //
     std::size_t
     finish (std::span<char> out);
+
+    // Return the output size that finish() requires, which is at most the
+    // block size. This is the input that the context holds back, together
+    // with the padding when encrypting with it.
+    //
+    std::size_t
+    finish_bound () const noexcept;
 
     // Return the first n bytes of the tag of an authenticated encryption.
     // The operation must be finished and n must be in the range from 1 to
@@ -266,10 +292,20 @@ namespace openssl
     cipher_direction  direction_;
     cipher_padding    padding_;
     std::uint64_t     size_;     // Data size so far.
+    std::uint64_t     written_;  // Output size so far.
     bool              updated_;  // Data was appended.
     bool              tag_set_;  // Tag of the decryption was set.
     bool              finished_;
   };
+
+  // Return the encrypted size of n bytes of data. It is n, except that a
+  // block mode with padding pads it to the next whole number of blocks (see
+  // cipher_padding).
+  //
+  LIBOPENSSL_CXX_SYMEXPORT std::size_t
+  encrypted_size (const cipher_algorithm&,
+                  std::size_t n,
+                  cipher_padding = cipher_padding::pkcs7) noexcept;
 
   // Encrypt the whole data and return the result. The algorithm must not be
   // an authenticated mode (see seal() for those) and the key and IV must
@@ -325,4 +361,55 @@ namespace openssl
         std::string_view aad,
         std::string_view sealed,
         std::size_t tag_size = 16);
+
+  // The whole-data functions above have in-place counterparts, which
+  // transform the data where it is and return the result size, with the
+  // result written from the buffer's beginning. They throw the same exceptions, after which
+  // the buffer contents are unspecified, since some of the data may already
+  // be transformed.
+  //
+
+  // Encrypt the buffer's first n bytes. The buffer must have room for the
+  // result (see encrypted_size()).
+  //
+  LIBOPENSSL_CXX_SYMEXPORT std::size_t
+  encrypt_in_place (const cipher_algorithm&,
+                    std::string_view key,
+                    std::string_view iv,
+                    std::span<char> buffer,
+                    std::size_t n,
+                    cipher_padding = cipher_padding::pkcs7);
+
+  // Decrypt the data. The result is never larger.
+  //
+  LIBOPENSSL_CXX_SYMEXPORT std::size_t
+  decrypt_in_place (const cipher_algorithm&,
+                    std::string_view key,
+                    std::string_view iv,
+                    std::span<char> data,
+                    cipher_padding = cipher_padding::pkcs7);
+
+  // Seal the buffer's first n bytes. The buffer must have room for the tag
+  // after them.
+  //
+  LIBOPENSSL_CXX_SYMEXPORT std::size_t
+  seal_in_place (const cipher_algorithm&,
+                 std::string_view key,
+                 std::string_view iv,
+                 std::string_view aad,
+                 std::span<char> buffer,
+                 std::size_t n,
+                 std::size_t tag_size = 16);
+
+  // Open the sealed data. The result is the data without the tag. If the
+  // tag doesn't match, the data is wiped before invalid_data is thrown, so
+  // that nobody sees the decrypted data that failed authentication.
+  //
+  LIBOPENSSL_CXX_SYMEXPORT std::size_t
+  open_in_place (const cipher_algorithm&,
+                 std::string_view key,
+                 std::string_view iv,
+                 std::string_view aad,
+                 std::span<char> sealed,
+                 std::size_t tag_size = 16);
 }

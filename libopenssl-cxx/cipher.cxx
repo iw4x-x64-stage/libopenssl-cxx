@@ -3,10 +3,13 @@
 
 #include <libopenssl-cxx/cipher.hxx>
 
-#include <utility>   // move(), exchange()
-#include <algorithm> // min(), ranges::copy()
+#include <cstring>    // memcpy()
+#include <utility>    // move(), exchange()
+#include <algorithm>  // min(), ranges::copy()
+#include <functional> // less_equal
 
 #include <openssl/evp.h>
+#include <openssl/crypto.h>
 #include <openssl/core_names.h>
 
 #include <libopenssl-cxx/utility.hxx>
@@ -28,6 +31,17 @@ namespace openssl
     // Largest tag size of an authenticated mode.
     //
     constexpr size_t max_tag (EVP_MAX_AEAD_TAG_LENGTH);
+
+    // Return true if the algorithm is a block mode as far as the data size
+    // goes, which only ECB and CBC are. OCB, for example, reports its
+    // cipher's block size but takes data of any size.
+    //
+    bool
+    block_mode (const cipher_algorithm& a) noexcept
+    {
+      const int m (EVP_CIPHER_get_mode (a.native_handle ()));
+      return m == EVP_CIPH_ECB_MODE || m == EVP_CIPH_CBC_MODE;
+    }
   }
 
   // cipher_algorithm
@@ -153,6 +167,7 @@ namespace openssl
       direction_ (d),
       padding_ (p),
       size_ (0),
+      written_ (0),
       updated_ (false),
       tag_set_ (false),
       finished_ (false)
@@ -298,6 +313,12 @@ namespace openssl
   {
     LIBOPENSSL_CXX_PRE (ctx_ != nullptr && !finished_);
     LIBOPENSSL_CXX_PRE (out.size () >= update_bound (in.size ()));
+    LIBOPENSSL_CXX_PRE (in.empty ()                                     ||
+                        out.empty ()                                    ||
+                        less_equal<> () (out.data () + out.size (),
+                                         in.data ())                    ||
+                        less_equal<> () (in.data () + in.size (),
+                                         out.data ()));
 
     updated_ = true;
 
@@ -319,9 +340,62 @@ namespace openssl
       r += static_cast<size_t> (o);
     }
 
-    size_ += in.size ();
+    size_    += in.size ();
+    written_ += r;
 
     LIBOPENSSL_CXX_ASSERT (r <= update_bound (in.size ()));
+    return r;
+  }
+
+  size_t cipher_context::
+  update_in_place (span<char> d)
+  {
+    LIBOPENSSL_CXX_PRE (ctx_ != nullptr && !finished_);
+    LIBOPENSSL_CXX_PRE (written_ == size_);
+
+    updated_ = true;
+
+    // We pass the data in parts that are a multiple of any block size (see
+    // max_part), so a part never leaves a partial block behind for the next
+    // one. Decryption with padding would still hold back the last block of
+    // each part, so we turn the padding off for all but the last part,
+    // which makes no difference since only the last block is padded. This
+    // way each part's output is written where its input was.
+    //
+    const bool unpad (direction_ == cipher_direction::decrypt &&
+                      padding_ == cipher_padding::pkcs7       &&
+                      block_mode (algorithm_)                 &&
+                      d.size () > max_part);
+
+    if (unpad)
+      EVP_CIPHER_CTX_set_padding (ctx_, 0);
+
+    size_t r (0);
+
+    for (size_t i (0); i != d.size (); )
+    {
+      const size_t n (min (d.size () - i, max_part));
+
+      if (unpad && i + n == d.size ())
+        EVP_CIPHER_CTX_set_padding (ctx_, 1);
+
+      unsigned char* p (reinterpret_cast<unsigned char*> (d.data () + i));
+      int o;
+
+      if (EVP_CipherUpdate (ctx_, p, &o, p, static_cast<int> (n)) != 1)
+        throw_error ("unable to update cipher {}", algorithm_.name ());
+
+      LIBOPENSSL_CXX_ASSERT (i + n == d.size () ||
+                             static_cast<size_t> (o) == n);
+
+      i += n;
+      r += static_cast<size_t> (o);
+    }
+
+    size_    += d.size ();
+    written_ += r;
+
+    LIBOPENSSL_CXX_ASSERT (r <= d.size ());
     return r;
   }
 
@@ -329,7 +403,7 @@ namespace openssl
   finish (span<char> out)
   {
     LIBOPENSSL_CXX_PRE (ctx_ != nullptr && !finished_);
-    LIBOPENSSL_CXX_PRE (out.size () >= algorithm_.block_size ());
+    LIBOPENSSL_CXX_PRE (out.size () >= finish_bound ());
     LIBOPENSSL_CXX_PRE (direction_ == cipher_direction::encrypt ||
                         !algorithm_.aead ()                     ||
                         tag_set_);
@@ -345,13 +419,7 @@ namespace openssl
     // the caller's fault from the data's. Note that with padding the
     // ciphertext is at least one block.
     //
-    // Note also that only ECB and CBC are block modes as far as the data
-    // size goes. OCB, for example, reports the block size of its cipher but
-    // takes data of any size.
-    //
-    const int m (EVP_CIPHER_get_mode (algorithm_.native_handle ()));
-
-    if (m == EVP_CIPH_ECB_MODE || m == EVP_CIPH_CBC_MODE)
+    if (block_mode (algorithm_))
     {
       const size_t b (algorithm_.block_size ());
 
@@ -389,7 +457,32 @@ namespace openssl
       throw invalid_data ("invalid padding");
     }
 
+    written_ += static_cast<size_t> (o);
+
+    LIBOPENSSL_CXX_ASSERT (static_cast<size_t> (o) <= out.size ());
     return static_cast<size_t> (o);
+  }
+
+  size_t cipher_context::
+  finish_bound () const noexcept
+  {
+    LIBOPENSSL_CXX_PRE (ctx_ != nullptr);
+
+    // What is still to come is the input that the context holds back,
+    // which the padding completes to a whole number of blocks when
+    // encrypting.
+    //
+    uint64_t n (size_);
+
+    if (direction_ == cipher_direction::encrypt &&
+        padding_ == cipher_padding::pkcs7       &&
+        block_mode (algorithm_))
+    {
+      const size_t b (algorithm_.block_size ());
+      n = (n / b + 1) * b;
+    }
+
+    return finished_ ? 0 : static_cast<size_t> (n - written_);
   }
 
   string cipher_context::
@@ -455,6 +548,7 @@ namespace openssl
     set_iv (iv);
 
     size_     = 0;
+    written_  = 0;
     updated_  = false;
     tag_set_  = false;
     finished_ = false;
@@ -467,6 +561,7 @@ namespace openssl
       direction_ (c.direction_),
       padding_ (c.padding_),
       size_ (c.size_),
+      written_ (c.written_),
       updated_ (c.updated_),
       tag_set_ (c.tag_set_),
       finished_ (c.finished_)
@@ -485,6 +580,7 @@ namespace openssl
       direction_ = c.direction_;
       padding_   = c.padding_;
       size_      = c.size_;
+      written_   = c.written_;
       updated_   = c.updated_;
       tag_set_   = c.tag_set_;
       finished_  = c.finished_;
@@ -588,5 +684,126 @@ namespace openssl
     c.set_tag (s.substr (s.size () - tag_size));
 
     return transform (c, s.substr (0, s.size () - tag_size));
+  }
+
+  size_t
+  encrypted_size (const cipher_algorithm& a,
+                  size_t n,
+                  cipher_padding p) noexcept
+  {
+    LIBOPENSSL_CXX_PRE (a.native_handle () != nullptr);
+
+    if (p == cipher_padding::pkcs7 && block_mode (a))
+    {
+      const size_t b (a.block_size ());
+      return (n / b + 1) * b;
+    }
+
+    return n;
+  }
+
+  size_t
+  encrypt_in_place (const cipher_algorithm& a,
+                    string_view key,
+                    string_view iv,
+                    span<char> b,
+                    size_t n,
+                    cipher_padding p)
+  {
+    LIBOPENSSL_CXX_PRE (!a.aead ());
+    LIBOPENSSL_CXX_PRE (n <= b.size ());
+    LIBOPENSSL_CXX_PRE (encrypted_size (a, n, p) <= b.size ());
+
+    cipher_context c (a, cipher_direction::encrypt, key, iv, p);
+
+    size_t r (c.update_in_place (b.first (n)));
+    r += c.finish (b.subspan (r));
+    return r;
+  }
+
+  size_t
+  decrypt_in_place (const cipher_algorithm& a,
+                    string_view key,
+                    string_view iv,
+                    span<char> d,
+                    cipher_padding p)
+  {
+    LIBOPENSSL_CXX_PRE (!a.aead ());
+
+    cipher_context c (a, cipher_direction::decrypt, key, iv, p);
+
+    size_t r (c.update_in_place (d));
+    r += c.finish (d.subspan (r));
+    return r;
+  }
+
+  size_t
+  seal_in_place (const cipher_algorithm& a,
+                 string_view key,
+                 string_view iv,
+                 string_view aad,
+                 span<char> b,
+                 size_t n,
+                 size_t tag_size)
+  {
+    LIBOPENSSL_CXX_PRE (a.aead ());
+    LIBOPENSSL_CXX_PRE (tag_size != 0 && tag_size <= max_tag);
+    LIBOPENSSL_CXX_PRE (n <= b.size () && tag_size <= b.size () - n);
+
+    cipher_context c (a, cipher_direction::encrypt, key, iv);
+    c.update_aad (aad);
+
+    size_t r (c.update_in_place (b.first (n)));
+    r += c.finish (b.subspan (r));
+
+    LIBOPENSSL_CXX_ASSERT (r == n);
+
+    const string t (c.tag (tag_size));
+    memcpy (b.data () + n, t.data (), t.size ());
+    return n + tag_size;
+  }
+
+  size_t
+  open_in_place (const cipher_algorithm& a,
+                 string_view key,
+                 string_view iv,
+                 string_view aad,
+                 span<char> s,
+                 size_t tag_size)
+  {
+    LIBOPENSSL_CXX_PRE (a.aead ());
+    LIBOPENSSL_CXX_PRE (tag_size != 0 && tag_size <= max_tag);
+
+    if (s.size () < tag_size)
+      throw invalid_data (
+        "sealed data of {} bytes is shorter than its {}-byte tag",
+        s.size (),
+        tag_size);
+
+    const size_t n (s.size () - tag_size);
+
+    cipher_context c (a, cipher_direction::decrypt, key, iv);
+    c.update_aad (aad);
+    c.set_tag (string_view (s.data () + n, tag_size));
+
+    // When finish() checks the tag, the data is already decrypted. So if we
+    // fail, we wipe it on the way out, since the caller must never see data
+    // that failed authentication.
+    //
+    struct wipe
+    {
+      span<char> data;
+      bool       done = false;
+
+      ~wipe () {if (!done) OPENSSL_cleanse (data.data (), data.size ());}
+    } w {s.first (n)};
+
+    size_t r (c.update_in_place (s.first (n)));
+    r += c.finish (s.subspan (r, n - r));
+
+    LIBOPENSSL_CXX_ASSERT (r == n);
+
+    w.done = true;
+    return r;
   }
 }

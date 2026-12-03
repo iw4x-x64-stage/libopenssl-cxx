@@ -90,6 +90,39 @@ namespace
 
     return r;
   }
+
+  // As above but transform the data in place, n bytes at a time, which
+  // must be a whole number of blocks unless it is all the data.
+  //
+  string
+  transform_in_place (cipher_context& c,
+                      string_view aad,
+                      string d,
+                      size_t n)
+  {
+    for (size_t i (0); i < aad.size (); i += n)
+      c.update_aad (aad.substr (i, n));
+
+    size_t r (0);
+    for (size_t i (0); i < d.size (); i += n)
+    {
+      const span<char> p (span<char> (d).subspan (i, min (n, d.size () - i)));
+      const size_t m (c.update_in_place (p));
+
+      // The output of each part but the last is where its input was.
+      //
+      assert (m == p.size () || i + p.size () == d.size ());
+      r += m;
+    }
+
+    d.resize (max (d.size (), r + c.finish_bound ()));
+    r += c.finish (span<char> (d).subspan (r));
+
+    assert (c.finish_bound () == 0);
+
+    d.resize (r);
+    return d;
+  }
 }
 
 // Usage: argv[0] [<options>] <algorithm> <key> <iv>
@@ -231,6 +264,29 @@ main (int argc, char* argv[])
                                 ? cipher_direction::decrypt
                                 : cipher_direction::encrypt);
 
+      // Open the data in place first, so that we can see what is left of it
+      // if the tag doesn't match.
+      //
+      string opened;
+
+      if (dec && tag)
+      {
+        opened = d + *tag;
+
+        try
+        {
+          opened.resize (
+            open_in_place (a, key, iv, aad, opened, tag->size ()));
+        }
+        catch (const invalid_data& e)
+        {
+          assert (opened.find_first_not_of ('\0') >= d.size ());
+
+          println (cerr, "error: {}", e.what ());
+          return 1;
+        }
+      }
+
       cipher_context c (a, o, key, iv, pad);
 
       if (dec && tag)
@@ -248,6 +304,28 @@ main (int argc, char* argv[])
 
       assert (transform (c, aad, d, n) == r);
       assert (t.empty () || c.tag (tag_size) == t);
+
+      // And once more in place, which needs the parts before the last to be
+      // whole blocks and, when decrypting with padding, the data in a single
+      // part.
+      //
+      {
+        const bool held (dec                          &&
+                         pad == cipher_padding::pkcs7 &&
+                         !a.aead ()                   &&
+                         a.block_size () > 1);
+
+        if (n >= d.size () || (n % a.block_size () == 0 && !held))
+        {
+          c.reset (iv);
+
+          if (dec && tag)
+            c.set_tag (*tag);
+
+          assert (transform_in_place (c, aad, d, n) == r);
+          assert (t.empty () || c.tag (tag_size) == t);
+        }
+      }
 
       // Turn the result back into the data, with a context and with the
       // whole-data functions.
@@ -267,9 +345,18 @@ main (int argc, char* argv[])
         assert (!dec || x.tag (tag->size ()) == *tag);
 
         if (dec)
+        {
           assert (open (a, key, iv, aad, d + *tag, tag->size ()) == r);
+          assert (opened == r);
+        }
         else
+        {
           assert (seal (a, key, iv, aad, d, tag_size) == r + t);
+
+          string s (d + string (tag_size, '\0'));
+          s.resize (seal_in_place (a, key, iv, aad, s, d.size (), tag_size));
+          assert (s == r + t);
+        }
       }
       else
       {
@@ -282,9 +369,23 @@ main (int argc, char* argv[])
         assert (transform (x, aad, r, n) == d);
 
         if (dec)
+        {
           assert (decrypt (a, key, iv, d, pad) == r);
+
+          string s (d);
+          s.resize (decrypt_in_place (a, key, iv, s, pad));
+          assert (s == r);
+        }
         else
+        {
           assert (encrypt (a, key, iv, d, pad) == r);
+          assert (encrypted_size (a, d.size (), pad) == r.size ());
+
+          string s (d);
+          s.resize (encrypted_size (a, d.size (), pad));
+          s.resize (encrypt_in_place (a, key, iv, s, d.size (), pad));
+          assert (s == r);
+        }
       }
 
       if (dig)
