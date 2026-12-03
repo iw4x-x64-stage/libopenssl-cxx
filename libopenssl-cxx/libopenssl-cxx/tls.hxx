@@ -108,7 +108,13 @@ namespace openssl
     add_trusted_certificates (std::string_view);
 
     // Trust the certificates that OpenSSL finds in its default locations,
-    // which normally are the system's certificate store.
+    // which normally are the system's certificate store, and in the file
+    // and the directory that the SSL_CERT_FILE and SSL_CERT_DIR environment
+    // variables name, if set.
+    //
+    // Note that OpenSSL built without default locations, as the libcrypto
+    // package from cppget.org is, only finds the certificates that the
+    // environment variables name.
     //
     void
     use_default_trust ();

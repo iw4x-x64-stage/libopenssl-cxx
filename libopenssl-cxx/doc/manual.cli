@@ -586,6 +586,15 @@ ctx.use_default_trust ();
 openssl::tls_session s (ctx, \"example.org\");
 \
 
+Note that OpenSSL only knows where the system's certificate store is if it
+was built for the system, which the system's OpenSSL is. The \c{libcrypto}
+package from cppget.org is built without the store's location, since it
+differs from system to system, so with it \c{use_default_trust()} only
+finds the certificates that the \c{SSL_CERT_FILE} and \c{SSL_CERT_DIR}
+environment variables name. A client that trusts the system's store is
+therefore best built with the system's OpenSSL (see the \c{README.md} file
+for how to configure it).
+
 A server context needs its certificate chain and the matching private key,
 both in PEM:
 
