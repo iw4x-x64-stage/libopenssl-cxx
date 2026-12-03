@@ -1,0 +1,272 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The Ed25519 and X25519 keys come from RFC 8032 (7.1, test 1) and RFC 7748
+# (6.1), and the P-256 key was generated with the openssl genpkey command
+# for these tests. The driver also checks that each key survives saving and
+# loading, so every test exercises them as well.
+
+# P-256 key pair in PKCS#8, as is and encrypted with the passphrase 'secret',
+# and its public key.
+#
++cat <<EOI >=ec.pem
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgcHmlW4PXfdoHVqWW
+PzEcuIWAwVNjqlg8qhT+do+Rh9ahRANCAAQanWrf7ArTw/vtgj5bYsahbuK0NydV
+496vKxXigeZqLOdFnEah9Wcyc/UqEM4vn4voVrFaWtlTPSsOWWZC1GkV
+-----END PRIVATE KEY-----
+EOI
++cat <<EOI >=ec-encrypted.pem
+-----BEGIN ENCRYPTED PRIVATE KEY-----
+MIH0MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBDIDavNtU644jEdT85d
+6oEoAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQZoYh26Qy7pjxPxMt
+REuJbgSBkJIvawHY8xXOl2VyOkdJ1rBtr8azdgfWrWyJcz4gGiowUANl8Z29LyTR
+L0BjptkY40WkLEFMfUhsXXe2A+L4jCPrT0BSoWRp/Q6Fbc7/i68REMrI28UZ6DQB
+GiLhdLbcOkHHAhAM6adLePNApsV/SUhR6BRewZpwVNGtVyVNCflfpreyWtP7yeY2
+babw1Z6TQQ==
+-----END ENCRYPTED PRIVATE KEY-----
+EOI
++cat <<EOI >=ec-public.pem
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGp1q3+wK08P77YI+W2LGoW7itDcn
+VePerysV4oHmaiznRZxGofVnMnP1KhDOL5+L6FaxWlrZUz0rDllmQtRpFQ==
+-----END PUBLIC KEY-----
+EOI
+
+w = $~
+
+# The P-256 public key as the uncompressed point.
+#
+ecp = 041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a2c
+ecp = "$ecp"e7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d46915
+
+: generate
+: Test generating key pairs
+:
+{{
+  : ed25519
+  :
+  $* generate ED25519 >>~/EOO/
+  ED25519 256 128 private
+  /[0-9a-f]{64}/
+  EOO
+
+  : x448
+  :
+  $* generate X448 >>~/EOO/
+  X448 448 224 private
+  /[0-9a-f]{64}/
+  /[0-9a-f]{48}/
+  EOO
+
+  : ec
+  :
+  $* generate-ec P-256 >>~/EOO/
+  EC 256 128 private
+  /04[0-9a-f]{62}/
+  /[0-9a-f]{64}/
+  /[0-9a-f]{2}/
+  EOO
+
+  $* generate-rsa 2048 >'RSA 2048 112 private' : rsa
+
+  : no-parameters
+  : Test a type that has no default parameters
+  :
+  $* generate EC 2>>~/EOE/ != 0
+  /error: unable to generate EC key: .+/
+  EOE
+
+  : unknown
+  :
+  $* generate ED7 2>>EOE != 0
+  error: unable to fetch key type ED7: unsupported
+  EOE
+}}
+
+: load
+: Test loading keys
+:
+{{
+  : private
+  :
+  $* load-private <<<$w/ec.pem >>EOO
+  EC 256 128 private
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+
+  : encrypted
+  :
+  $* load-private --passphrase secret <<<$w/ec-encrypted.pem >>EOO
+  EC 256 128 private
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+
+  : public
+  :
+  $* load-public <<<$w/ec-public.pem >>EOO
+  EC 256 128 public
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+
+  : der
+  :
+  $* save-private --der <<<$w/ec.pem | $* load-private >>EOO
+  EC 256 128 private
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+
+  : trailing-whitespace
+  :
+  cat $w/ec.pem - <:'  ' | $* load-private >>EOO
+  EC 256 128 private
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+}}
+
+: save
+: Test saving keys
+:
+{{
+  : private
+  :
+  $* save-private <<<$w/ec.pem >>>$w/ec.pem
+
+  : public
+  :
+  $* save-public <<<$w/ec-public.pem >>>$w/ec-public.pem
+
+  : encrypted
+  : Test that the result is encrypted and decrypts with the passphrase
+  :
+  {{
+    +$* save-private --passphrase other <<<$w/ec.pem >=e.pem
+
+    : header
+    :
+    head -n 1 $~/../e.pem >'-----BEGIN ENCRYPTED PRIVATE KEY-----'
+
+    : load
+    :
+    $* load-private --passphrase other <<<$~/../e.pem >>EOO
+    EC 256 128 private
+    041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+    2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+    15
+    EOO
+  }}
+}}
+
+: raw
+: Test keys from their raw bytes
+:
+{{
+  : ed25519
+  : Test the RFC 8032 key pair, whose public key we derive from the private
+  :
+  k = 9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60;
+  $* raw-private ED25519 $k >>EOO
+  ED25519 256 128 private
+  d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
+  EOO
+
+  : x25519
+  :
+  k = 77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a;
+  $* raw-private X25519 $k >>EOO
+  X25519 253 128 private
+  8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+  EOO
+
+  : ed25519-public
+  :
+  k = d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a;
+  $* raw-public ED25519 $k >>EOO
+  ED25519 256 128 public
+  d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
+  EOO
+
+  : ec
+  :
+  $* raw-public EC $ecp P-256 >>EOO
+  EC 256 128 public
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+
+  : ec-compressed
+  : Test that a compressed point turns into the uncompressed one
+  :
+  k = 031a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a2c;
+  $* raw-public EC $k P-256 >>EOO
+  EC 256 128 public
+  041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a
+  2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
+  15
+  EOO
+}}
+
+: invalid
+: Test data that is not a valid key
+:
+{{
+  : public-as-private
+  :
+  $* load-private <<<$w/ec-public.pem 2>>~/EOE/ != 0
+  /error: invalid private key: .+/
+  EOE
+
+  : private-as-public
+  :
+  $* load-public <<<$w/ec.pem 2>>~/EOE/ != 0
+  /error: invalid public key: .+/
+  EOE
+
+  : no-passphrase
+  :
+  $* load-private <<<$w/ec-encrypted.pem 2>>~/EOE/ != 0
+  /error: invalid private key: .+/
+  EOE
+
+  : wrong-passphrase
+  :
+  $* load-private --passphrase wrong <<<$w/ec-encrypted.pem 2>>~/EOE/ != 0
+  /error: invalid private key: .+/
+  EOE
+
+  : trailing-data
+  :
+  cat $w/ec.pem - <:'x' | $* load-private 2>>EOE != 0
+  error: invalid private key: trailing data
+  EOE
+
+  : garbage
+  :
+  $* load-private <:'garbage' 2>>~/EOE/ != 0
+  /error: invalid private key: .+/
+  EOE
+
+  : off-curve
+  : Test a point that is not on the curve, which is the last byte changed
+  :
+  $* raw-public EC "$regex.replace($ecp, '15$', '16')" P-256 2>>~/EOE/ != 0
+  /error: invalid EC public key: .+/
+  EOE
+
+  : raw-size
+  :
+  $* raw-public X25519 00 2>>~/EOE/ != 0
+  /error: invalid X25519 public key: .+/
+  EOE
+}}
