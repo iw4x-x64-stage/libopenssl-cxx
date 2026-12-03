@@ -61,4 +61,12 @@ namespace openssl
   };
 
   using md_ctx = std::unique_ptr<EVP_MD_CTX, md_ctx_deleter>;
+
+  struct cipher_ctx_deleter
+  {
+    void
+    operator() (EVP_CIPHER_CTX* c) const noexcept {EVP_CIPHER_CTX_free (c);}
+  };
+
+  using cipher_ctx = std::unique_ptr<EVP_CIPHER_CTX, cipher_ctx_deleter>;
 }

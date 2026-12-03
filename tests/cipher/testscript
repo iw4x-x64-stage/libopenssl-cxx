@@ -1,0 +1,267 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The test vectors come from NIST SP 800-38A (F.2.1, F.5.1), from the GCM
+# specification (test cases 2, 4, and 6), and from RFC 8439 (2.8.2). The
+# expected results of the padded and larger data come from the openssl enc
+# command. The driver also checks that each result turns back into the
+# data, which makes every test a round trip as well.
+
+# Text whose 1kb paragraph repeats in the larger file.
+#
++cat <<EOI >=1kb
+A message digest maps data of any size to a short value of a fixed size,
+such that it is infeasible to find data with a given digest, or two sets
+of data with the same one. So the digest stands in for the data wherever
+the data itself is too large to keep or to compare: a signature covers
+the digest of a document, a package index lists the digest of each file
+that it describes, and a version control system names each object that
+it stores by its digest. The SHA-2 functions process the data in blocks
+of 64 or 128 bytes, padding the last block with a single one bit, zero
+bits, and the size of the data, and they carry a state of eight words
+from block to block. The SHA-3 functions instead absorb the data into a
+sponge of 1600 bits and squeeze the digest out of it, which is how the
+SHAKE functions can produce as much output as the caller asks for.
+Either way the digest only depends on the data, so the same data always
+has the same digest, whatever the parts it is split into on its way to
+the function, and the smallest change to the data changes about half of
+the bits of the digest.
+EOI
++cat 1kb 1kb 1kb 1kb 1kb 1kb 1kb 1kb >=8kb
++cat 8kb 8kb 8kb 8kb 8kb 8kb 8kb 8kb >=64kb
+
+w = $~
+
+# AES-128 key and IV, and the plaintext, of NIST SP 800-38A.
+#
+k128 = 2b7e151628aed2a6abf7158809cf4f3c
+iv   = 000102030405060708090a0b0c0d0e0f
+
++cat <<EOI >=plain
+6bc1bee22e409f96e93d7e117393172a ae2d8a571e03ac9c9eb76fac45af8e51
+30c81c46a35ce411e5fbc1191a0a52ef f69f2445df4f9b17ad2b417be66c3710
+EOI
+
+: cbc
+: Test the CBC mode
+:
+{{
+  : nist
+  :
+  $* --no-padding AES-128-CBC $k128 $iv <<<$w/plain >>EOO
+  7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2
+  73bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7
+  EOO
+
+  : padded
+  : Test the whole block of padding that whole blocks of data get
+  :
+  $* AES-128-CBC $k128 $iv <<<$w/plain >>EOO
+  7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2
+  73bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7
+  8cb82807230e1321d3fae00d18cc2012
+  EOO
+
+  : short
+  :
+  $* AES-128-CBC $k128 $iv <'6bc1bee22e409f96e93d7e117393172aae2d8a' >>EOO
+  7649abac8119b246cee98e9b12e9197d0cb2dad7ebdeaaa1ba2d4e2c05838729
+  EOO
+
+  : empty
+  :
+  $* AES-128-CBC $k128 $iv <'' >'c84af0b613435d5d9182801a9bd9320b'
+
+  : decrypt
+  :
+  $* --decrypt AES-128-CBC $k128 $iv <<EOI >>EOO
+  7649abac8119b246cee98e9b12e9197d0cb2dad7ebdeaaa1ba2d4e2c05838729
+  EOI
+  6bc1bee22e409f96e93d7e117393172aae2d8a
+  EOO
+}}
+
+: ctr
+: Test the CTR mode, which needs no padding
+:
+$* AES-128-CTR $k128 f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff <<<$w/plain >>EOO
+874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff
+5ae4df3edbd5d35e5b4f09020db03eab1e031dda2fbe03d1792170a0f3009cee
+EOO
+
+: gcm
+: Test the GCM mode
+:
+{{
+  k = feffe9928665731c6d6a8f9467308308
+  a = feedfacedeadbeeffeedfacedeadbeefabaddad2
+
+  +cat <<EOI >=plain
+  d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72
+  1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39
+  EOI
+
+  p = $~/plain
+
+  : zero
+  :
+  $* AES-128-GCM 00000000000000000000000000000000 000000000000000000000000 \
+     <'00000000000000000000000000000000' >>EOO
+  0388dace60b6a392f328c2b971b2fe78
+  ab6e47d42cec13bdf53a67b21257bddf
+  EOO
+
+  : aad
+  :
+  $* --aad $a AES-128-GCM $k cafebabefacedbaddecaf888 <<<$p >>EOO
+  42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e
+  21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091
+  5bc94fbc3221a5db94fae95ae7121a47
+  EOO
+
+  : iv-size
+  : Test an IV of other than the default size
+  :
+  {{
+    i = 9313225df88406e555909c5aff5269aa6a7a9538534f7da1e4c303d2a318a728
+    i = "$i"c3c0c95156809539fcf0e2429a6b525416aedbf5a0de6a57a637b39b
+
+    $* --aad $a AES-128-GCM $k $i <<<$p >>EOO
+    8ce24998625615b603a033aca13fb894be9112a5c3a211a8ba262a3cca7e2ca7
+    01e4a9a4fba43c90ccdcb281d48c7c6fd62875d2aca417034c34aee5
+    619cc5aefffe0bfa462af43c1699d050
+    EOO
+  }}
+
+  : short-tag
+  :
+  $* --tag-size 12 --aad $a AES-128-GCM $k cafebabefacedbaddecaf888 \
+     <<<$p >>EOO
+  42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e
+  21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091
+  5bc94fbc3221a5db94fae95a
+  EOO
+
+  : decrypt
+  :
+  $* --decrypt --aad $a --tag 5bc94fbc3221a5db94fae95ae7121a47 \
+     AES-128-GCM $k cafebabefacedbaddecaf888 <<EOI >>EOO
+  42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e
+  21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091
+  EOI
+  d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72
+  1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39
+  EOO
+
+  : tampered-tag
+  :
+  $* --decrypt --aad $a --tag 5bc94fbc3221a5db94fae95ae7121a48 \
+     AES-128-GCM $k cafebabefacedbaddecaf888 <<EOI 2>>EOE != 0
+  42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e
+  21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091
+  EOI
+  error: authentication tag mismatch
+  EOE
+
+  : tampered-aad
+  :
+  $* --decrypt --aad "$a"00 --tag 5bc94fbc3221a5db94fae95ae7121a47 \
+     AES-128-GCM $k cafebabefacedbaddecaf888 <<EOI 2>>EOE != 0
+  42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e
+  21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091
+  EOI
+  error: authentication tag mismatch
+  EOE
+}}
+
+: chacha20-poly1305
+: Test the RFC's AEAD example
+:
+{{
+  k = 808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f
+
+  $* --aad 50515253c0c1c2c3c4c5c6c7 ChaCha20-Poly1305 $k \
+     070000004041424344454647 <<EOI >>EOO
+  4c616469657320616e642047656e746c656d656e206f662074686520636c6173
+  73206f66202739393a204966204920636f756c64206f6666657220796f75206f
+  6e6c79206f6e652074697020666f7220746865206675747572652c2073756e73
+  637265656e20776f756c642062652069742e
+  EOI
+  d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6
+  3dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36
+  92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc
+  3ff4def08e4b7a9de576d26586cec64b6116
+  1ae10b594f09e26a7e902ecbd0600691
+  EOO
+}}
+
+: chunk
+: Test the larger file in parts of various sizes, which must all give the
+: same result
+:
+{{
+  k = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+  i = 0f0e0d0c0b0a09080706050403020100
+
+  cbc = 9b041a49868ce8b7102a039e14db655933f9b2172443df419ad069247d930f9d
+  ctr = 5e2644a5596de9ed686e75446fc4eb7609654c97acb361b791f474a8784ca86c
+
+  $* --raw --digest --chunk 1     AES-256-CBC $k $i <<<$w/64kb >"$cbc" : byte
+  $* --raw --digest --chunk 15    AES-256-CBC $k $i <<<$w/64kb >"$cbc" : odd
+  $* --raw --digest --chunk 16    AES-256-CBC $k $i <<<$w/64kb >"$cbc" : block
+  $* --raw --digest --chunk 4096  AES-256-CBC $k $i <<<$w/64kb >"$cbc" : page
+  $* --raw --digest               AES-256-CBC $k $i <<<$w/64kb >"$cbc" : all
+  $* --raw --digest --chunk 7     AES-256-CTR $k $i <<<$w/64kb >"$ctr" : ctr
+}}
+
+: invalid
+: Test invalid ciphertext and data
+:
+{{
+  : padding
+  : Test decrypting the unpadded ciphertext with padding, whose last block
+  : then doesn't end in valid padding
+  :
+  $* --decrypt AES-128-CBC $k128 $iv <<EOI 2>>EOE != 0
+  7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2
+  73bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7
+  EOI
+  error: invalid padding
+  EOE
+
+  : ciphertext-size
+  :
+  $* --decrypt AES-128-CBC $k128 $iv <'7649abac8119b246cee98e9b12e919' \
+     2>>EOE != 0
+  error: ciphertext of 15 bytes is not a whole number of 16-byte blocks
+  EOE
+
+  : empty-ciphertext
+  :
+  $* --decrypt AES-128-CBC $k128 $iv <'' 2>>EOE != 0
+  error: ciphertext of 0 bytes is not a whole number of 16-byte blocks
+  EOE
+
+  : data-size
+  :
+  $* --no-padding AES-128-CBC $k128 $iv <'6bc1bee22e409f96e93d7e117393' \
+     2>>EOE != 0
+  error: data of 14 bytes is not a whole number of 16-byte blocks
+  EOE
+}}
+
+: info
+: Test the algorithm properties
+:
+{{
+  $* --info AES-128-CBC       >'AES-128-CBC 16 16 16 false'      : cbc
+  $* --info AES-256-GCM       >'AES-256-GCM 32 12 1 true'        : gcm
+  $* --info ChaCha20-Poly1305 >'ChaCha20-Poly1305 32 12 1 true'  : chacha
+}}
+
+: unknown
+: Test an algorithm that no provider implements
+:
+$* AES-127-CBC 00 00 <'' 2>>EOE != 0
+error: unable to fetch cipher AES-127-CBC: unsupported
+EOE
