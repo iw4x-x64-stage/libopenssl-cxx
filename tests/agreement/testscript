@@ -1,0 +1,48 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The X25519 test vectors come from RFC 7748 (6.1).
+
+a = 77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a
+A = 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+b = 5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb
+B = de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+s = 4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+
+: x25519
+: Test X25519 with the RFC 7748 keys of both sides
+:
+{{
+  $* raw X25519 $a $B >"$s" : alice
+  $* raw X25519 $b $A >"$s" : bob
+}}
+
+: generate
+: Test both sides agreeing on the secret with generated keys
+:
+{{
+  $* generate X25519 >'32'   : x25519
+  $* generate X448 >'56'     : x448
+  $* generate-ec P-256 >'32' : p256
+  $* generate-ec P-384 >'48' : p384
+}}
+
+: invalid
+: Test peer keys that are not valid for the agreement
+:
+{{
+  : low-order
+  : Test the X25519 key that makes the secret zero
+  :
+  z = 0000000000000000000000000000000000000000000000000000000000000000;
+  $* raw X25519 $a $z 2>>~/EOE/ != 0
+  /error: invalid X25519 peer key: .+/
+  EOE
+
+  : curve
+  : Test a peer key on another curve
+  :
+  $* generate-ec P-256 P-384 2>>~/EOE/ != 0
+  /error: invalid EC peer key: .+/
+  EOE
+}}
