@@ -6,6 +6,7 @@
 #include <string>
 #include <cstddef>     // size_t
 #include <concepts>    // convertible_to, invocable, same_as
+#include <functional>  // move_only_function
 #include <type_traits> // invoke_result_t
 
 #include <boost/asio/buffer.hpp>
@@ -72,12 +73,25 @@ namespace openssl
   //
   // Each operation runs the matching session operation (see tls_session for
   // details) until it completes, sending the session's output to the next
-  // layer and reading the peer's data from it as the session needs. Since
-  // the operations share the session and the stream's buffers, and any of
-  // them may write, even a read, at most one operation may be outstanding
-  // at a time. An operation that needs no I/O, such as a read of data that
-  // the session already has, still completes through the handler's
-  // executor, as other Boost.Asio operations do.
+  // layer and reading the peer's data from it as the session needs. Note
+  // that the handler is never called from inside the function that starts
+  // the operation, the same as with Boost.Asio's sockets, even when the
+  // operation completes right away (a read, for example, may find its data
+  // already in the session).
+  //
+  // The stream allows what a socket allows: a read and a write may be
+  // outstanding at the same time, which full-duplex protocols such as
+  // WebSocket rely on, since their peer may send at any time. The handshake
+  // and the shutdown, however, must each be the only outstanding operation.
+  //
+  // Note that a read and a write running at the same time still share the
+  // session and the next layer, and a read may need to send as well (to
+  // refuse the peer's renegotiation with an alert, for example), just as a
+  // write may need the peer's data. So we let one operation at a time read
+  // from the next layer, and one at a time write to it. An operation that
+  // finds the next layer busy waits until the other operation's I/O
+  // completes and then looks at the session again, which by then may have
+  // what the operation was after.
   //
   // An operation completes with the next layer's error if the next layer
   // fails, and with the session's error if the connection fails (see
@@ -89,8 +103,10 @@ namespace openssl
   // for details).
   //
   // After a failed operation, including a canceled one, the stream can only
-  // be destroyed. The stream must stay alive and in place until its
-  // outstanding operation completes.
+  // be destroyed. An operation that waits for the failed operation's I/O
+  // completes with the same error, while one that is doing I/O goes on
+  // until that I/O completes. In any case, the stream must stay alive and
+  // in place until its outstanding operations complete.
   //
   template <async_stream S>
   class tls_stream
@@ -156,12 +172,27 @@ namespace openssl
     async_shutdown (T&& = T ());
 
   private:
+    // An operation's direction says which of the reading_ and writing_
+    // flags it holds while it is outstanding (see above).
+    //
+    enum class direction
+    {
+      in,   // Read.
+      out,  // Write.
+      both  // Handshake, shutdown.
+    };
+
     // Asynchronous operation that runs the session operation until it
     // completes, completing with the number of bytes transferred if
     // transfer is true.
     //
     template <tls_operation O, bool transfer>
     class operation;
+
+    // Resume the waiting operation, if any, with the error.
+    //
+    void
+    resume (boost::system::error_code);
 
     // Largest part of the data that a write takes, which bounds the output
     // that the session keeps for one write.
@@ -176,9 +207,20 @@ namespace openssl
 
     S           next_;
     tls_session session_;
-    std::string input_;  // The peer's data read from the next layer.
-    std::string output_; // The session's data to write to the next layer.
-    bool        busy_;   // An operation is outstanding.
+    std::string input_;     // The peer's data read from the next layer.
+    std::string output_;    // The session's data to write to the next layer.
+    bool        reading_;   // An outstanding operation reads (see direction).
+    bool        writing_;   // An outstanding operation writes (see direction).
+    bool        receiving_; // The next layer's read is outstanding.
+    bool        sending_;   // The next layer's write is outstanding.
+
+    // Operation that waits for the other one's I/O to complete. It is
+    // resumed with the I/O's error, if any.
+    //
+    // Note that there is at most one since the operation that it waits for
+    // is doing I/O and so is not waiting itself.
+    //
+    std::move_only_function<void (boost::system::error_code)> waiter_;
   };
 }
 

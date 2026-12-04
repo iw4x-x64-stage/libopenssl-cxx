@@ -320,14 +320,21 @@ session's output to the next layer and reading the peer's data from it as
 the session needs. This makes for a few differences from a socket's
 operations.
 
-First, the operations share the session and the stream's buffers, and any
-of them may write, even a read, which, for example, refuses the peer's
-renegotiation with an alert. So the stream doesn't support the full-duplex
-use of a socket, such as a read in one coroutine while another writes: at
-most one operation may be outstanding at a time, which is a contract that
-the stream checks (see \l{#contracts Programming Errors} for details).
-Protocols that take turns between requests and responses, such as
-HTTP/1.1, never need more.
+First, as with a socket, one read and one write may be outstanding at the
+same time, for example, a read in one coroutine while another writes. This
+is what full-duplex protocols, such as WebSocket, need, where the peer may
+send at any time. The handshake and the shutdown, however, must each be the
+only outstanding operation. These are contracts that the stream checks (see
+\l{#contracts Programming Errors} for details).
+
+The read and the write share the session and the next layer, and a read
+may need to send as well (to refuse the peer's renegotiation with an alert,
+for example), just as a write may need the peer's data. So the stream lets
+one operation at a time read from the next layer, and one at a time write
+to it. An operation that finds the next layer busy waits until the other
+operation's I/O completes and then looks at the session again, which by
+then may have what the operation was after. If that I/O fails, then the
+waiting operation fails with the same error.
 
 Second, a write completes once the data is sent to the next layer in TLS
 records, which may take several of the next layer's writes, and it takes
@@ -376,6 +383,32 @@ Note also that Beast's \c{ssl_stream} has an \c{async_handshake()} that
 takes the side of the connection, while here the session's context says
 it.
 
+Beast's WebSocket works over \c{openssl::tls_stream} as well, since the
+stream allows the read and the write that a WebSocket stream keeps
+outstanding at the same time (see \l{#operations Operations} for details).
+Once the WebSocket closing handshake is complete, Beast closes the
+connection underneath with \c{async_teardown()}, which it finds with the
+argument-dependent lookup, and which the library provides for the stream
+in \c{<libopenssl-cxx/asio/websocket.hxx>}. For example:
+
+\
+beast::websocket::stream<openssl::tls_stream<beast::tcp_stream>> ws (
+  beast::tcp_stream (move (sock)),
+  openssl::tls_session (ctx, host));
+
+co_await ws.next_layer ().async_handshake (asio::use_awaitable);
+co_await ws.async_handshake (host, \"/\", asio::use_awaitable);
+\
+
+Note that this teardown only closes the connection with TLS, and the socket
+underneath stays open until the stream is destroyed. Beast's teardown for
+its \c{ssl_stream}, on the other hand, also tears down the socket once the
+TLS shutdown completes.
+
+Since the stream has no synchronous operations, there is no synchronous
+\c{teardown()} either, and so only the WebSocket stream's asynchronous
+operations work over it.
+
 
 \h1#errors|Errors|
 
@@ -403,18 +436,18 @@ error in the operation's completion.
 Using the stream in a way that its documentation rules out is a programming
 error, which the library reports as a contract violation, the same way
 \c{libopenssl-cxx} does. Let's see what happens if we start a read while
-the handshake is still outstanding:
+another read is still outstanding:
 
 \
-s.async_handshake (asio::detached);
-s.async_read_some (asio::buffer (buf), asio::detached);
+s.async_read_some (asio::buffer (buf1), asio::detached);
+s.async_read_some (asio::buffer (buf2), asio::detached);
 \
 
-The read fails the stream's precondition as soon as we start it:
+The second read fails the stream's precondition as soon as we start it:
 
 \
-tls-stream.txx:52: error: precondition violated: !stream_.busy_
-tls-stream.txx:52: note: in 'operator()'
+tls-stream.txx:102: error: precondition violated: !stream_.reading_
+tls-stream.txx:102: note: in 'operator()'
 \
 
 The violation goes to \c{libopenssl-cxx}'s contract handler, which, by

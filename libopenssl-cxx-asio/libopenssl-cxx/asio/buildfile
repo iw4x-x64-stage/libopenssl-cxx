@@ -4,10 +4,13 @@
 intf_libs = # Interface dependencies.
 
 # The library is a template over Boost.Asio's streams that runs the TLS
-# sessions of libopenssl-cxx, so both are part of our interface.
+# sessions of libopenssl-cxx, so both are part of our interface. So is
+# Beast, whose WebSocket closes the connection with our teardown (see
+# websocket.hxx).
 #
 import intf_libs += libopenssl-cxx%lib{openssl-cxx}
 import intf_libs += libboost-asio%lib{boost_asio}
+import intf_libs += libboost-beast%lib{boost_beast}
 
 lib{openssl-cxx-asio}: {hxx ixx txx}{** -version} hxx{version} $intf_libs
 

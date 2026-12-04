@@ -18,14 +18,17 @@
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/as_tuple.hpp>
+#include <boost/asio/any_completion_handler.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/use_awaitable.hpp>
+#include <boost/asio/experimental/awaitable_operators.hpp>
 
 #include <libopenssl-cxx/tls.hxx>
 #include <libopenssl-cxx/pkey.hxx>
 
 #include <libopenssl-cxx/asio/tls-stream.hxx>
+#include <libopenssl-cxx/asio/websocket.hxx>
 
 #undef NDEBUG
 #include <cassert>
@@ -36,6 +39,7 @@ using namespace openssl;
 namespace asio = boost::asio;
 
 using asio::ip::tcp;
+using namespace asio::experimental::awaitable_operators;
 
 namespace
 {
@@ -66,12 +70,17 @@ namespace
   constexpr token use_tuple;
 
   // Accept the connection and echo the data back until the client closes
-  // the connection, which we then close as well. If truncate is true, then
-  // close the socket after echoing the data, without closing the connection
-  // with TLS.
+  // the connection, which we then close as well. If stream is true, then
+  // echo whatever each read returns right away, otherwise read all the data
+  // first. If truncate is true, then close the socket after echoing the
+  // data, without closing the connection with TLS.
   //
   asio::awaitable<void>
-  serve (tcp::acceptor& a, const tls_context& c, size_t n, bool truncate)
+  serve (tcp::acceptor& a,
+         const tls_context& c,
+         size_t n,
+         bool stream,
+         bool truncate)
   {
     tls_stream<tcp::socket> s (co_await a.async_accept (asio::use_awaitable),
                                tls_session (c));
@@ -80,7 +89,27 @@ namespace
         failed ("server handshake", e))
       co_return;
 
-    if (n != 0)
+    if (stream)
+    {
+      string d (16384, '\0');
+
+      for (size_t m (0); m != n; )
+      {
+        auto [e, k] = co_await s.async_read_some (asio::buffer (d), use_tuple);
+
+        if (failed ("server read", e))
+          co_return;
+
+        if (auto [e, _] = co_await asio::async_write (s,
+                                                      asio::buffer (d, k),
+                                                      use_tuple);
+            failed ("server write", e))
+          co_return;
+
+        m += k;
+      }
+    }
+    else if (n != 0)
     {
       string d (n, '\0');
 
@@ -118,13 +147,16 @@ namespace
   }
 
   // Send the data to the server over a new connection and read it back.
-  // Then close the connection.
+  // Then close the connection. If duplex is true, then read the data back
+  // while it is still being sent, and close the connection with
+  // async_teardown().
   //
   asio::awaitable<void>
   connect (tcp::endpoint p,
            const tls_context& c,
            string host,
            string d,
+           bool duplex,
            bool truncate)
   {
     tcp::socket sock (co_await asio::this_coro::executor);
@@ -149,6 +181,56 @@ namespace
       auto [e, m] = co_await s.async_write_some (asio::const_buffer (),
                                                  use_tuple);
       assert (!e && m == 0);
+    }
+
+    // As above but through a type-erased handler, which, unlike the
+    // coroutine's, has an executor that can't be required not to block.
+    //
+    {
+      auto [e, m] = co_await asio::async_initiate<const token&,
+                                                  tls_transfer_signature> (
+        [&s] (asio::any_completion_handler<tls_transfer_signature> h)
+        {
+          s.async_read_some (asio::mutable_buffer (), move (h));
+        },
+        use_tuple);
+
+      assert (!e && m == 0);
+    }
+
+    if (duplex)
+    {
+      string r (d.size (), '\0');
+
+      auto send ([&s, &d] () -> asio::awaitable<void>
+      {
+        auto [e, m] = co_await asio::async_write (s,
+                                                  asio::buffer (d),
+                                                  use_tuple);
+        failed ("client write", e);
+      });
+
+      auto receive ([&s, &r] () -> asio::awaitable<void>
+      {
+        auto [e, m] = co_await asio::async_read (s,
+                                                 asio::buffer (r),
+                                                 use_tuple);
+        failed ("client read", e);
+      });
+
+      co_await (send () && receive ());
+
+      assert (r == d);
+      println ("echo: {} bytes", r.size ());
+
+      if (auto [e] = co_await async_teardown (boost::beast::role_type::client,
+                                              s,
+                                              use_tuple);
+          failed ("client teardown", e))
+        co_return;
+
+      println ("teardown: complete");
+      co_return;
     }
 
     if (!d.empty ())
@@ -198,6 +280,8 @@ namespace
 //
 // --host <host>  Server name for the client (localhost by default).
 // --repeat <n>   Repeat the data n times.
+// --duplex       Read the data back on the client while it is still being
+//                sent, with the server echoing each part as it arrives.
 // --truncate     Close the server's socket after the data, without closing
 //                the connection with TLS.
 //
@@ -206,6 +290,7 @@ main (int argc, char* argv[])
 {
   string host ("localhost");
   size_t repeat (1);
+  bool duplex (false);
   bool truncate (false);
 
   int i (1);
@@ -213,7 +298,9 @@ main (int argc, char* argv[])
   {
     const string_view a (argv[i]);
 
-    if (a == "--truncate")
+    if (a == "--duplex")
+      duplex = true;
+    else if (a == "--truncate")
       truncate = true;
     else
     {
@@ -256,10 +343,10 @@ main (int argc, char* argv[])
       rethrow_exception (e);
   });
 
-  asio::co_spawn (ioc, serve (a, sc, d.size (), truncate), rethrow);
+  asio::co_spawn (ioc, serve (a, sc, d.size (), duplex, truncate), rethrow);
 
   asio::co_spawn (ioc,
-                  connect (a.local_endpoint (), cc, host, d, truncate),
+                  connect (a.local_endpoint (), cc, host, d, duplex, truncate),
                   rethrow);
 
   ioc.run ();

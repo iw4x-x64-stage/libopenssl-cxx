@@ -86,3 +86,16 @@ $* --truncate $w/ca.pem $w/server.pem $w/server-key.pem <'hello' >>EOO
 echo: 6 bytes
 client read: unexpected eof while reading
 EOO
+
+: duplex
+:
+: Test a read that is outstanding while the data is written, with the
+: server echoing each part as it arrives, so that the client receives while
+: it sends. Also test closing the connection with async_teardown(), as
+: Beast's WebSocket does.
+:
+$* --duplex --repeat 100000 $w/ca.pem $w/server.pem $w/server-key.pem \
+   <'hello' >>EOO
+echo: 600000 bytes
+teardown: complete
+EOO
