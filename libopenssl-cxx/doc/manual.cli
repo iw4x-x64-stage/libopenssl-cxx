@@ -26,9 +26,9 @@ cryptography library of OpenSSL, version 3.0 or later. It covers the
 \c{EVP} interface, which is what OpenSSL recommends for new code: random
 bytes, message digests, symmetric ciphers (including the authenticated
 modes), message authentication codes, key derivation, and asymmetric keys
-with signatures and key agreement. It also covers TLS with \c{libssl},
-OpenSSL's TLS library, as connections that leave the I/O to the caller (see
-\l{#tls TLS} for details).
+with signatures and key agreement as well as RSA encryption. It also covers
+TLS with \c{libssl}, OpenSSL's TLS library, as connections that leave the
+I/O to the caller (see \l{#tls TLS} for details).
 
 The library works at the level of the \c{EVP} interface and doesn't try to
 hide it: an algorithm is selected by its OpenSSL name, such as
@@ -796,6 +796,13 @@ read and change the data. Only turn it off for testing.|
 \li|A \c{std::string} that held a secret leaves its bytes in memory when
 destroyed. Wipe them with \c{openssl::cleanse()}, which the compiler
 can't optimize away, where this matters.|
+
+\li|The PKCS#1 v1.5 padding of RSA encryption lets someone who learns
+whether decryption fails decrypt the data (Bleichenbacher's attack), which
+is why OpenSSL 3.2 and later decrypt invalid padding to pseudo-random data
+without failing. Use OAEP, the default of \c{openssl::encrypt()}, unless the
+other side requires PKCS#1 v1.5, and then check the decrypted data's
+size.|
 
 \li|An RSA key needs at least 2048 bits, which gives about 112 bits of
 security. To check a key that comes from outside the program, compare the

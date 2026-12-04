@@ -1,0 +1,115 @@
+# Copyright (c) the IW4x authors (see the AUTHORS file).
+# SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
+
+# The RSA key was generated with the openssl genpkey command for these
+# tests, and the data that we decrypt was encrypted for it with the openssl
+# pkeyutl command. Both paddings randomize encryption, so the encrypt tests
+# rely on the driver, which checks that the result decrypts back to the
+# data.
+
+# 1024-bit RSA key pair in PKCS#8.
+#
++cat <<EOI >=rsa.pem
+-----BEGIN PRIVATE KEY-----
+MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAPM4Zu+jSEdT89iY
+bR7g6xZ584FZ6qjBQPTGyekqL4QaoNAocnufJXazqDYaMeL3ocab95jMvPWzhsgb
+Rir9zVuyZaLeGb3TIB+EbMwFYBrY22NMGC0M2rHluds12lYU4DScv2ijYrojRTQb
+tfzkPWwnxbHwdXcj8Qx7Ua4Jkj3DAgMBAAECgYAXFWdPnyOhAWrHR9Azeg1V2MUv
+paUL1yufD67iHkrcMtrIZs5WxUf8+Bgi6mGJtQ75lpvtOKFGgH9uRohmVChFOE+/
+GwXMGfi39fvg54wJ2GuzDn+nXRZFLO5bt4bULv0i0AH4pSjzqKB4Vd4OuorTAR5Z
++Wlq/Q6y82/PuuiB4QJBAPnARoO/32HbmSoFUfPpti72TtcqYFQnlOrQPMD9hwb6
+LbJvcXB6cbx6BGdjIwmiV7q0WeIJclIszmcWrj6FkQ8CQQD5Tkucfsg6FTJHzr7o
+RB+qKRf892+sx28p2fPSbq7gaALAoO/ThU5ticnd4GiQSyukKb8f5dQmz5oE+IXa
+2CANAkEA1kx/tQjseiFduUq7WVmOs5kxaTq5UTxtcVag6tAgDoKYt2Ucp3DJKvpf
+0P6lz9x2/oNGJMgKSiycJqS1enxNTQJAfqbmBrTp54gJKS3BEqI5K+sAgsT5eN9A
+fBR7p7YPJXXxoAaij+SzOTa81PlCZbuqihWjQQMzShxBdLEE327YqQJAIhCpij08
+t4IcsZOlbCSacKRel8DO9iKuGWGMeaBbv5uErjOLkuKJJQWPa0Uy2VVlRZjpSiCb
+z+tspkFcPNg5oQ==
+-----END PRIVATE KEY-----
+EOI
+
+k = $~/rsa.pem
+
+# The string 'attack at dawn' encrypted with OAEP and SHA-1 (the openssl
+# pkeyutl default), PKCS#1 v1.5, and OAEP with SHA2-256.
+#
+oaep = 2966a321f308fa2f6b7c345d65da3ca2b3e361c07b82eadbcca2693a63163013
+oaep = "$oaep"df8eda2da497a080ea02a323a4e95ba293167141b39fe0d68ec626726f414e0e
+oaep = "$oaep"26358e864dfcc7cda918d2a82f626765cd5642e8d4688ac7cc83583b9d0dbd9e
+oaep = "$oaep"7d8f2d0ef5e599a8bbb5751129640492a1a32898733882641f440a5f06171a97
+
+pkcs1 = 5b9f5bcaf28ddb183435843c0a4bff821bc8fff147046149e67e417d533336fb
+pkcs1 = "$pkcs1"1deb9cd215531dbe2b1b2b5875da6262d75432460398b8b73a6c7a92cea07ae9
+pkcs1 = "$pkcs1"9708a6d62068c0085eb88c4a63bba93b9f8c11fb9daab5bbf66eec2fe49a34cc
+pkcs1 = "$pkcs1"0b07bef5ca8f94c8f4bdc6b89f761b8c36cfa52b652e9c06df620833cf462b6b
+
+sha = e33a899a979aa7dec05b63aa465952b02c2a7df894054d506610c362d9b87cbb
+sha = "$sha"c0d3470d6d946a5a4c920cb75024a4107ffdfd53422c30f2eb8101cca132dbfb
+sha = "$sha"a5a209110ed4303f8647b0c8e504743111ba38fac4205f4013d0ba15fd8b669a
+sha = "$sha"bb10817e78f23d1fba02a328d548324996f22520b49534ca70d1881cfd54bc3b
+
+# The largest data for OAEP with SHA-1, 86 bytes.
+#
+d10 = aaaaaaaaaa
+d86 = "$d10$d10$d10$d10$d10$d10$d10$d10"aaaaaa
+
+: max
+: Test the largest data sizes for a 128-byte key
+:
+{{
+  $*                   max $k >'86'  : oaep
+  $* --pkcs1           max $k >'117' : pkcs1
+  $* --digest SHA2-256 max $k >'62'  : sha256
+}}
+
+: encrypt
+: Test that the result is as long as the key and decrypts back to the data
+:
+{{
+  $*                   encrypt $k <'attack at dawn' >'128' : oaep
+  $* --pkcs1           encrypt $k <'attack at dawn' >'128' : pkcs1
+  $* --digest SHA2-256 encrypt $k <'attack at dawn' >'128' : sha256
+
+  : empty
+  :
+  $* encrypt $k <:'' >'128'
+
+  : largest
+  :
+  $* encrypt $k <:"$d86" >'128'
+
+  : too-large
+  :
+  $* encrypt $k <:"$d86"a 2>>~/EOE/ != 0
+  /error: data of 87 bytes is too large for 1024-bit RSA key .+ 86 bytes/
+  EOE
+}}
+
+: decrypt
+: Test decrypting what the openssl pkeyutl command encrypted
+:
+{{
+  $*                   decrypt $k $oaep   >:'attack at dawn' : oaep
+  $* --pkcs1           decrypt $k $pkcs1  >:'attack at dawn' : pkcs1
+  $* --digest SHA2-256 decrypt $k $sha >:'attack at dawn' : sha256
+
+  : changed
+  : Test the OAEP data with its last byte changed
+  :
+  $* decrypt $k "$regex.replace($oaep, '97$', '98')" 2>>~/EOE/ != 0
+  /error: invalid RSA ciphertext: .+/
+  EOE
+
+  : digest
+  : Test the SHA2-256 data decrypted with SHA-1
+  :
+  $* decrypt $k $sha 2>>~/EOE/ != 0
+  /error: invalid RSA ciphertext: .+/
+  EOE
+
+  : size
+  :
+  $* decrypt $k 00 2>>EOE != 0
+  error: invalid RSA ciphertext size 1 for 1024-bit key
+  EOE
+}}
