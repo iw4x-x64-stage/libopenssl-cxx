@@ -20,14 +20,6 @@ namespace openssl
 {
   namespace
   {
-    struct bignum_deleter
-    {
-      void
-      operator() (BIGNUM* n) const noexcept {BN_free (n);}
-    };
-
-    using bignum = unique_ptr<BIGNUM, bignum_deleter>;
-
     struct ecdsa_sig_deleter
     {
       void

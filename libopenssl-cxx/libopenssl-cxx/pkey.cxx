@@ -4,14 +4,17 @@
 #include <libopenssl-cxx/pkey.hxx>
 
 #include <memory>       // unique_ptr
+#include <climits>      // INT_MAX
 #include <utility>      // exchange()
 #include <system_error> // error_code
 
+#include <openssl/bn.h>
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
 #include <openssl/decoder.h>
 #include <openssl/encoder.h>
 #include <openssl/core_names.h>
+#include <openssl/param_build.h>
 
 #include <libopenssl-cxx/utility.hxx>
 #include <libopenssl-cxx/contract.hxx>
@@ -43,6 +46,22 @@ namespace openssl
     };
 
     using encoder_ctx = unique_ptr<OSSL_ENCODER_CTX, encoder_ctx_deleter>;
+
+    struct param_bld_deleter
+    {
+      void
+      operator() (OSSL_PARAM_BLD* b) const noexcept {OSSL_PARAM_BLD_free (b);}
+    };
+
+    using param_bld = unique_ptr<OSSL_PARAM_BLD, param_bld_deleter>;
+
+    struct params_deleter
+    {
+      void
+      operator() (OSSL_PARAM* p) const noexcept {OSSL_PARAM_free (p);}
+    };
+
+    using params = unique_ptr<OSSL_PARAM, params_deleter>;
 
     // Generate a key pair of the type with the parameters, if any, and
     // return it.
@@ -231,6 +250,66 @@ namespace openssl
     }
 
     ERR_clear_error ();
+    return r;
+  }
+
+  pkey pkey::
+  from_rsa_public (string_view n, string_view e)
+  {
+    LIBOPENSSL_CXX_PRE (n.size () <= INT_MAX && e.size () <= INT_MAX);
+
+    bignum bn (BN_bin2bn (bytes (n), static_cast<int> (n.size ()), nullptr));
+    bignum be (BN_bin2bn (bytes (e), static_cast<int> (e.size ()), nullptr));
+
+    if (bn == nullptr || be == nullptr)
+      throw_error ("unable to convert RSA public key numbers");
+
+    param_bld b (OSSL_PARAM_BLD_new ());
+
+    auto push ([&b] (const char* name, const bignum& v)
+    {
+      return OSSL_PARAM_BLD_push_BN (b.get (), name, v.get ()) == 1;
+    });
+
+    if (b == nullptr                      ||
+        !push (OSSL_PKEY_PARAM_RSA_N, bn) ||
+        !push (OSSL_PKEY_PARAM_RSA_E, be))
+      throw_error ("unable to build RSA public key parameters");
+
+    params ps (OSSL_PARAM_BLD_to_param (b.get ()));
+
+    if (ps == nullptr)
+      throw_error ("unable to build RSA public key parameters");
+
+    pkey_ctx c (EVP_PKEY_CTX_new_from_name (nullptr, "RSA", nullptr));
+
+    if (c == nullptr)
+      throw_error ("unable to fetch key type RSA");
+
+    if (EVP_PKEY_fromdata_init (c.get ()) != 1)
+      throw_error ("unable to initialize RSA key import");
+
+    EVP_PKEY* k (nullptr);
+
+    if (EVP_PKEY_fromdata (c.get (), &k, EVP_PKEY_PUBLIC_KEY, ps.get ()) != 1)
+      throw_error ("unable to import RSA public key");
+
+    pkey r (k, false);
+
+    // Importing takes any numbers, an even modulus included, so run them
+    // through the public key check as from_raw_public() does.
+    //
+    pkey_ctx v (EVP_PKEY_CTX_new_from_pkey (nullptr, k, nullptr));
+
+    if (v == nullptr)
+      throw_error ("unable to create RSA key context");
+
+    if (EVP_PKEY_public_check (v.get ()) != 1)
+    {
+      const error_code e (last_error ());
+      throw invalid_data ("invalid RSA public key: {}", e.message ());
+    }
+
     return r;
   }
 

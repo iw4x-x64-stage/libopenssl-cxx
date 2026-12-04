@@ -90,6 +90,7 @@ namespace
 //        argv[0] load-private [--passphrase <passphrase>]
 //        argv[0] load-public
 //        argv[0] raw-public <type> <hex> [<curve>]
+//        argv[0] rsa-public <modulus> <exponent>
 //        argv[0] raw-private <type> <hex>
 //        argv[0] save-private [--der] [--passphrase <passphrase>]
 //        argv[0] save-public [--der]
@@ -99,9 +100,10 @@ namespace
 // <type> <bits> <security-bits> private|public
 //
 // followed by the raw public key in hex, 32 bytes per line, if the type has
-// one. Also check that the key survives saving and loading. The load and
-// save commands read the PEM or DER of the key from stdin and the save
-// commands print the result of saving it in place of the above.
+// one. An RSA key has none, so rsa-public prints its public key in PEM. Also
+// check that the key survives saving and loading. The load and save
+// commands read the PEM or DER of the key from stdin and the save commands
+// print the result of saving it in place of the above.
 //
 int
 main (int argc, char* argv[])
@@ -183,6 +185,8 @@ main (int argc, char* argv[])
           return pkey::from_raw_public (argv[i],
                                         unhex (argv[i + 1]),
                                         i + 2 != argc ? argv[i + 2] : nullptr);
+        else if (c == "rsa-public")
+          return pkey::from_rsa_public (unhex (argv[i]), unhex (argv[i + 1]));
         else
         {
           assert (c == "raw-private");
@@ -204,6 +208,8 @@ main (int argc, char* argv[])
 
       if (!k.is_a ("RSA"))
         print_hex (k.raw_public ());
+      else if (c == "rsa-public")
+        print ("{}", k.save_public ());
     }
   }
   catch (const error& e)

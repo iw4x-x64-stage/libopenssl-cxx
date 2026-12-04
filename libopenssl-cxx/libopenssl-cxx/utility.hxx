@@ -10,6 +10,7 @@
 #include <string_view>
 #include <system_error> // error_code
 
+#include <openssl/bn.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
@@ -135,4 +136,12 @@ namespace openssl
   };
 
   using pkey_ctx = std::unique_ptr<EVP_PKEY_CTX, pkey_ctx_deleter>;
+
+  struct bignum_deleter
+  {
+    void
+    operator() (BIGNUM* n) const noexcept {BN_free (n);}
+  };
+
+  using bignum = std::unique_ptr<BIGNUM, bignum_deleter>;
 }

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only WITH AdditionRef-IW4x-Exception-1.1
 
 # The Ed25519 and X25519 keys come from RFC 8032 (7.1, test 1) and RFC 7748
-# (6.1), and the P-256 key was generated with the openssl genpkey command
-# for these tests. The driver also checks that each key survives saving and
-# loading, so every test exercises them as well.
+# (6.1), and the P-256 and RSA keys were generated with the openssl genpkey
+# command for these tests. The driver also checks that each key survives
+# saving and loading, so every test exercises them as well.
 
 # P-256 key pair in PKCS#8, as is and encrypted with the passphrase 'secret',
 # and its public key.
@@ -39,6 +39,13 @@ w = $~
 #
 ecp = 041a9d6adfec0ad3c3fbed823e5b62c6a16ee2b4372755e3deaf2b15e281e66a2c
 ecp = "$ecp"e7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d46915
+
+# 1024-bit RSA key modulus (the exponent is 65537).
+#
+rsan = f33866efa3484753f3d8986d1ee0eb1679f38159eaa8c140f4c6c9e92a2f841a
+rsan = "$rsan"a0d028727b9f2576b3a8361a31e2f7a1c69bf798ccbcf5b386c81b462afdcd5b
+rsan = "$rsan"b265a2de19bdd3201f846ccc05601ad8db634c182d0cdab1e5b9db35da5614e0
+rsan = "$rsan"349cbf68a362ba2345341bb5fce43d6c27c5b1f0757723f10c7b51ae09923dc3
 
 : generate
 : Test generating key pairs
@@ -216,6 +223,32 @@ ecp = "$ecp"e7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d46915
   2ce7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d469
   15
   EOO
+
+  : rsa-public
+  : Test against the PEM that the openssl pkey command prints for the key
+  :
+  $* rsa-public $rsan 010001 >>EOO
+  RSA 1024 80 public
+  -----BEGIN PUBLIC KEY-----
+  MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDzOGbvo0hHU/PYmG0e4OsWefOB
+  WeqowUD0xsnpKi+EGqDQKHJ7nyV2s6g2GjHi96HGm/eYzLz1s4bIG0Yq/c1bsmWi
+  3hm90yAfhGzMBWAa2NtjTBgtDNqx5bnbNdpWFOA0nL9oo2K6I0U0G7X85D1sJ8Wx
+  8HV3I/EMe1GuCZI9wwIDAQAB
+  -----END PUBLIC KEY-----
+  EOO
+
+  : rsa-public-zeros
+  : Test that leading zero bytes are ignored
+  :
+  $* rsa-public 0000$rsan 00010001 >>EOO
+  RSA 1024 80 public
+  -----BEGIN PUBLIC KEY-----
+  MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDzOGbvo0hHU/PYmG0e4OsWefOB
+  WeqowUD0xsnpKi+EGqDQKHJ7nyV2s6g2GjHi96HGm/eYzLz1s4bIG0Yq/c1bsmWi
+  3hm90yAfhGzMBWAa2NtjTBgtDNqx5bnbNdpWFOA0nL9oo2K6I0U0G7X85D1sJ8Wx
+  8HV3I/EMe1GuCZI9wwIDAQAB
+  -----END PUBLIC KEY-----
+  EOO
 }}
 
 : invalid
@@ -270,5 +303,19 @@ ecp = "$ecp"e7459c46a1f5673273f52a10ce2f9f8be856b15a5ad9533d2b0e596642d46915
   :
   $* raw-public X25519 00 2>>~/EOE/ != 0
   /error: invalid X25519 public key: .+/
+  EOE
+
+  : rsa-even-modulus
+  : Test the modulus with its last bit cleared
+  :
+  $* rsa-public "$regex.replace($rsan, 'c3$', 'c2')" 010001 2>>~/EOE/ != 0
+  /error: invalid RSA public key: .+/
+  EOE
+
+  : rsa-exponent
+  : Test the exponent 1, with which encryption changes nothing
+  :
+  $* rsa-public $rsan 01 2>>~/EOE/ != 0
+  /error: invalid RSA public key: .+/
   EOE
 }}

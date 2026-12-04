@@ -99,6 +99,18 @@ namespace openssl
                      std::string_view,
                      const char* curve = nullptr);
 
+    // Make an RSA public key from its modulus and public exponent, which are
+    // big-endian unsigned integers (as RFC 8017's I2OSP encodes them, see
+    // 4.1) that may start with zero bytes. Throw invalid_data if OpenSSL's
+    // public key check rejects the key, which it does, for example, for an
+    // even modulus.
+    //
+    // Note that the check is fairly lax and accepts small exponents, such as
+    // 3, and even an exponent that is greater than the modulus.
+    //
+    static pkey
+    from_rsa_public (std::string_view modulus, std::string_view exponent);
+
     // Make a key pair of the type from the raw bytes of its private key. Only
     // the types whose private key is a byte string support this, such as
     // X25519 and Ed25519. Throw invalid_data if the bytes are not a valid
